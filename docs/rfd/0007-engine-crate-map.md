@@ -343,7 +343,7 @@ because each new crate depends only on crates that exist.
 
 Each extraction changes the `use` lines of every caller in the same pull request. No re-export
 stays in the facade, because a re-export is a second path to the same item. Step 8 changes two
-lines in `mcrs_minecraft_client/src/local_server.rs`, so it needs a run of `run-client` with
+lines in `mcrs_minecraft_client/src/local_server.rs`, so it needs a run of `playtest` with
 the feature `singleplayer`. An extraction crosses crate groups through these `use` lines.
 Open question 3 asks for that waiver.
 

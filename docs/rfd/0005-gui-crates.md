@@ -1046,7 +1046,7 @@ local server while the top screen has `Pause`. Step 10 adds the reader with the 
 
 The migration lands in a series of pull requests. Each step is one commit, and each commit builds
 and passes the tests. The step that moves the last caller of a path deletes the path. The old crate loses
-modules as they leave. A step that changes a client crate runs the skill `run-client`.
+modules as they leave. A step that changes a client crate runs the skill `playtest`.
 
 Determination 13 gives the order. A redesign comes before the move of its part. A move comes as
 soon as its redesign is done and the crates that it needs have moved. A move never needs a crate
