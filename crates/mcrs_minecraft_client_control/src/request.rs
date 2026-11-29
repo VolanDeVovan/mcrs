@@ -61,6 +61,15 @@ pub enum Request<'a> {
     },
     Scroll(f32),
     Type(&'a str),
+    Wait(Condition),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Condition {
+    Joined,
+    WorldReady,
+    OnGround,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +91,13 @@ pub enum RequestError {
     UnknownButton,
     OutOfRange,
     ExtraArgument,
+    UnknownCondition,
+    RadiusRange,
+    PitchRange,
+    TicksRange,
+    SlotRange,
+    FramesRange,
+    ScrollRange,
 }
 
 impl fmt::Display for RequestError {
@@ -89,7 +105,7 @@ impl fmt::Display for RequestError {
         formatter.write_str(match self {
             Self::Empty => "empty request",
             Self::UnknownVerb => {
-                "unknown request; use ready, player, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat, command, key, press, release, pointer, click, scroll or type"
+                "unknown request; use ready, player, target, entities, block, look, look_at, look_entity, hold, attack, slot, chat, command, key, press, release, pointer, click, scroll, type or wait"
             }
             Self::MissingArgument => "an argument is missing",
             Self::BadNumber => "an argument is not a number",
@@ -100,6 +116,13 @@ impl fmt::Display for RequestError {
             Self::UnknownButton => "unknown button; use left, right or middle, then shift",
             Self::OutOfRange => "an argument is out of range",
             Self::ExtraArgument => "too many arguments",
+            Self::UnknownCondition => "unknown condition; use joined, world_ready or on_ground",
+            Self::RadiusRange => "entities takes a radius of 0 to 128",
+            Self::PitchRange => "look takes a pitch of -90 to 90",
+            Self::TicksRange => "hold and attack take 1 to 1200 ticks",
+            Self::SlotRange => "slot takes 0 to 8",
+            Self::FramesRange => "key takes 1 to 600 frames",
+            Self::ScrollRange => "scroll takes -100 to 100 notches, not 0",
         })
     }
 }
@@ -133,8 +156,9 @@ impl<'a> Request<'a> {
             "player" => Self::Player,
             "target" => Self::Target,
             "entities" => Self::Entities {
-                radius: optional(&mut words, DEFAULT_RADIUS)
-                    .and_then(|radius| within(radius, 0.0, MAX_RADIUS))?,
+                radius: optional(&mut words, DEFAULT_RADIUS).and_then(|radius| {
+                    within(radius, 0.0, MAX_RADIUS, RequestError::RadiusRange)
+                })?,
             },
             "block" => Self::Block(BlockPos::new(
                 number(&mut words)?,
@@ -143,7 +167,8 @@ impl<'a> Request<'a> {
             )),
             "look" => Self::Look {
                 yaw: finite(&mut words)?,
-                pitch: finite(&mut words).and_then(|pitch| within(pitch, -90.0, 90.0))?,
+                pitch: finite(&mut words)
+                    .and_then(|pitch| within(pitch, -90.0, 90.0, RequestError::PitchRange))?,
             },
             "look_at" => Self::LookAt(DVec3::new(
                 finite(&mut words)?,
@@ -158,10 +183,14 @@ impl<'a> Request<'a> {
             "attack" => Self::Attack {
                 ticks: optional(&mut words, 1).and_then(ticks)?,
             },
-            "slot" => Self::Slot(number(&mut words).and_then(|slot| within(slot, 0, LAST_SLOT))?),
+            "slot" => Self::Slot(
+                number(&mut words)
+                    .and_then(|slot| within(slot, 0, LAST_SLOT, RequestError::SlotRange))?,
+            ),
             "key" => Self::Key {
                 chord: chord(&mut words)?,
-                frames: optional(&mut words, 1).and_then(|frames| within(frames, 1, MAX_FRAMES))?,
+                frames: optional(&mut words, 1)
+                    .and_then(|frames| within(frames, 1, MAX_FRAMES, RequestError::FramesRange))?,
             },
             "press" => Self::Press(chord(&mut words)?),
             "release" => Self::Release(chord(&mut words)?),
@@ -181,6 +210,9 @@ impl<'a> Request<'a> {
                 }
             }
             "scroll" => Self::Scroll(finite(&mut words).and_then(notches)?),
+            "wait" => Self::Wait(condition(
+                words.next().ok_or(RequestError::MissingArgument)?,
+            )?),
             _ => return Err(RequestError::UnknownVerb),
         };
         match words.next() {
@@ -221,16 +253,21 @@ fn optional<'a, T: core::str::FromStr>(
     }
 }
 
-fn within<T: PartialOrd>(value: T, min: T, max: T) -> Result<T, RequestError> {
+fn within<T: PartialOrd>(
+    value: T,
+    min: T,
+    max: T,
+    outside: RequestError,
+) -> Result<T, RequestError> {
     if value >= min && value <= max {
         Ok(value)
     } else {
-        Err(RequestError::OutOfRange)
+        Err(outside)
     }
 }
 
 fn ticks(ticks: u32) -> Result<u32, RequestError> {
-    within(ticks, 1, MAX_TICKS)
+    within(ticks, 1, MAX_TICKS, RequestError::TicksRange)
 }
 
 fn chord<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<Chord, RequestError> {
@@ -260,11 +297,20 @@ fn modifier(word: Option<&str>) -> Result<ClickModifier, RequestError> {
     }
 }
 
+fn condition(word: &str) -> Result<Condition, RequestError> {
+    match word {
+        "joined" => Ok(Condition::Joined),
+        "world_ready" => Ok(Condition::WorldReady),
+        "on_ground" => Ok(Condition::OnGround),
+        _ => Err(RequestError::UnknownCondition),
+    }
+}
+
 fn notches(notches: f32) -> Result<f32, RequestError> {
     if notches == 0.0 {
-        Err(RequestError::OutOfRange)
+        Err(RequestError::ScrollRange)
     } else {
-        within(notches, -MAX_SCROLL, MAX_SCROLL)
+        within(notches, -MAX_SCROLL, MAX_SCROLL, RequestError::ScrollRange)
     }
 }
 
@@ -298,12 +344,12 @@ mod tests {
             ..MovementInput::EMPTY
         };
         let chord = |keys| Chord::parse(keys).expect("the chord names known keys");
-        let cases: [(&str, Result<Request<'_>, RequestError>); 35] = [
+        let cases: [(&str, Result<Request<'_>, RequestError>); 38] = [
             ("ready", Ok(Request::Ready)),
             ("  player \n", Ok(Request::Player)),
             ("entities", Ok(Request::Entities { radius: 16.0 })),
             ("entities 4.5", Ok(Request::Entities { radius: 4.5 })),
-            ("entities 500", Err(RequestError::OutOfRange)),
+            ("entities 500", Err(RequestError::RadiusRange)),
             (
                 "block 1 -64 3",
                 Ok(Request::Block(BlockPos::new(1, -64, 3))),
@@ -318,7 +364,7 @@ mod tests {
                     pitch: -30.0,
                 }),
             ),
-            ("look 0 91", Err(RequestError::OutOfRange)),
+            ("look 0 91", Err(RequestError::PitchRange)),
             ("look NaN 0", Err(RequestError::BadNumber)),
             ("look inf 0", Err(RequestError::BadNumber)),
             ("look_at 0 -inf 0", Err(RequestError::BadNumber)),
@@ -335,9 +381,9 @@ mod tests {
                 }),
             ),
             ("hold fly 20", Err(RequestError::UnknownKey)),
-            ("hold jump 0", Err(RequestError::OutOfRange)),
+            ("hold jump 0", Err(RequestError::TicksRange)),
             ("attack", Ok(Request::Attack { ticks: 1 })),
-            ("slot 9", Err(RequestError::OutOfRange)),
+            ("slot 9", Err(RequestError::SlotRange)),
             ("chat hello  world", Ok(Request::Chat("hello  world"))),
             (
                 "command /time set day",
@@ -359,7 +405,7 @@ mod tests {
                     frames: 5,
                 }),
             ),
-            ("key E 0", Err(RequestError::OutOfRange)),
+            ("key E 0", Err(RequestError::FramesRange)),
             ("key F3+Fly", Err(RequestError::UnknownKeyName)),
             ("release F3", Ok(Request::Release(chord("F3")))),
             (
@@ -379,8 +425,11 @@ mod tests {
                 }),
             ),
             ("click 10 20 up", Err(RequestError::UnknownButton)),
-            ("scroll 0", Err(RequestError::OutOfRange)),
+            ("scroll 0", Err(RequestError::ScrollRange)),
             ("type  a b ", Ok(Request::Type("a b"))),
+            ("wait world_ready", Ok(Request::Wait(Condition::WorldReady))),
+            ("wait", Err(RequestError::MissingArgument)),
+            ("wait landed", Err(RequestError::UnknownCondition)),
         ];
         for (line, expected) in cases {
             assert_eq!(Request::parse(line), expected, "{line:?}");

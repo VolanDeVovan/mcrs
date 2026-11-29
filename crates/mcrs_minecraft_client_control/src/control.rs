@@ -13,11 +13,13 @@ use crate::controlled_client::Button;
 use crate::controlled_client::Chat;
 use crate::controlled_client::ControlledClient;
 use crate::controlled_client::Missing;
+use crate::controlled_client::Session;
 use crate::input_script::InputScript;
 use crate::input_script::InputWriters;
 use crate::listener;
 use crate::reply::Reply;
 use crate::reply::Target;
+use crate::request::Condition;
 use crate::request::Request;
 
 const MAX_LINE: usize = 4096;
@@ -50,6 +52,10 @@ enum Pending {
         attacked: Target,
     },
     Input,
+    Wait {
+        condition: Condition,
+        seen: Session,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,9 +100,10 @@ impl Drop for Control {
         reason = "the allocations happen only when a request line arrives or an attack request selects its target"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(9))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(10))]
 pub(crate) fn serve(mut control: ResMut<Control>, mut client: ControlledClient) {
     let control = &mut *control;
+    client.observe_session();
     if control.connection.is_none() {
         let Ok((stream, _)) = control.listener.accept() else {
             return;
@@ -123,6 +130,7 @@ pub(crate) fn serve(mut control: ResMut<Control>, mut client: ControlledClient) 
         Ok(Peer::Open)
     ) {
         client.release();
+        control.script.skip_waits();
         control.connection = None;
     }
 }
@@ -164,6 +172,9 @@ fn step(
         stream: &mut connection.stream,
         reply,
     };
+    if peer == Peer::Closed && connection.pending.take().is_some() {
+        return Ok(Peer::Closed);
+    }
     if let Some(pending) = connection.pending.take() {
         connection.pending = advance(pending, client, script, &mut output)?;
         return Ok(Peer::Open);
@@ -211,6 +222,17 @@ fn advance(
             None
         }
         Pending::Input => Some(Pending::Input),
+        Pending::Wait { condition, .. } if client.reached(condition) => {
+            output.send(&Reply::Done)?;
+            None
+        }
+        Pending::Wait { condition, seen } => match (seen, client.session()) {
+            (_, Session::Lost) | (Session::Open, Session::Absent) => {
+                output.fail(Missing::Connection.text())?;
+                None
+            }
+            (_, seen) => Some(Pending::Wait { condition, seen }),
+        },
         Pending::Hold { ticks_left: 0, .. } => {
             client.hold(MovementInput::EMPTY);
             output.send(&Reply::Done)?;
@@ -294,6 +316,22 @@ fn handle(
     };
     let answer = match request {
         Request::Ready => Ok(Reply::Ready(client.ready())),
+        Request::Player
+        | Request::Target
+        | Request::Entities { .. }
+        | Request::Block(_)
+        | Request::Look { .. }
+        | Request::LookAt(_)
+        | Request::LookEntity(_)
+        | Request::Hold { .. }
+        | Request::Attack { .. }
+        | Request::Slot(_)
+        | Request::Chat(_)
+        | Request::Command(_)
+            if client.session() == Session::Lost =>
+        {
+            Err(Missing::Connection)
+        }
         Request::Player => client.player().map(Reply::Player),
         Request::Target => client.target().map(Reply::Target),
         Request::Entities { radius } => client.entities(radius).map(Reply::Entities),
@@ -310,6 +348,11 @@ fn handle(
                 ticks_left: ticks,
             }));
         }
+        Request::Wait(condition) if client.reached(condition) => Ok(Reply::Done),
+        Request::Wait(condition) => match client.session() {
+            Session::Lost => Err(Missing::Connection),
+            seen => return Ok(Some(Pending::Wait { condition, seen })),
+        },
         Request::Attack { ticks } => {
             return Ok(Some(Pending::Attack {
                 step: 0,
@@ -425,5 +468,120 @@ mod tests {
             [[true, false], [true, true], [true, false], [false, false]],
             "a chord presses in order and releases in reverse"
         );
+    }
+
+    #[test]
+    fn a_wait_answers_in_the_tick_its_condition_holds_and_a_closed_peer_frees_the_socket() {
+        use bevy_app::App;
+        use bevy_app::Update;
+        use mcrs_minecraft_client_world::joined_game::JoinedGame;
+        use mcrs_minecraft_network::ConnectionState;
+
+        let address = std::env::temp_dir().join(format!("mcrs-wait-{}.sock", std::process::id()));
+        let control = Control::bind(address.to_str().expect("the temp path is UTF-8"))
+            .expect("the test binds a fresh socket");
+        let mut app = App::new();
+        app.insert_resource(control).add_systems(Update, serve);
+
+        let mut gone = UnixStream::connect(&address).expect("the socket listens");
+        gone.write_all(b"wait joined\n").expect("the peer writes");
+        app.update();
+        drop(gone);
+
+        let mut peer = UnixStream::connect(&address).expect("the socket listens");
+        peer.set_nonblocking(true).expect("a socket can poll");
+        peer.write_all(b"wait joined\n").expect("the peer writes");
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut reply = [0; 16];
+        assert_eq!(
+            peer.read(&mut reply).map_err(|error| error.kind()),
+            Err(io::ErrorKind::WouldBlock),
+            "the wait holds its answer until the client has joined"
+        );
+
+        app.world_mut().spawn((
+            ConnectionState::Game,
+            JoinedGame {
+                player_id: 0,
+                dimensions: Vec::new(),
+            },
+        ));
+        app.update();
+        let read = peer.read(&mut reply).expect("the answer came in this tick");
+        assert_eq!(reply.get(..read), Some(&b"\"done\"\n"[..]));
+    }
+
+    #[test]
+    fn a_wait_fails_in_the_tick_its_connection_ends_and_holds_while_none_was_ever_open() {
+        use bevy_app::App;
+        use bevy_app::Update;
+        use mcrs_minecraft_client_world::joined_game::JoinedGame;
+        use mcrs_minecraft_network::ConnectionState;
+
+        let address = std::env::temp_dir().join(format!("mcrs-lost-{}.sock", std::process::id()));
+        let control = Control::bind(address.to_str().expect("the temp path is UTF-8"))
+            .expect("the test binds a fresh socket");
+        let mut app = App::new();
+        app.insert_resource(control).add_systems(Update, serve);
+
+        let mut peer = UnixStream::connect(&address).expect("the socket listens");
+        peer.set_nonblocking(true).expect("a socket can poll");
+        peer.write_all(b"wait world_ready\n")
+            .expect("the peer writes");
+        let mut reply = [0; 128];
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(
+            peer.read(&mut reply).map_err(|error| error.kind()),
+            Err(io::ErrorKind::WouldBlock),
+            "a client that never connected may still join a world"
+        );
+
+        let connection = app
+            .world_mut()
+            .spawn((
+                ConnectionState::Game,
+                JoinedGame {
+                    player_id: 0,
+                    dimensions: Vec::new(),
+                },
+            ))
+            .id();
+        app.update();
+        assert_eq!(
+            peer.read(&mut reply).map_err(|error| error.kind()),
+            Err(io::ErrorKind::WouldBlock),
+            "the world of an open connection may still load"
+        );
+
+        app.world_mut().despawn(connection);
+        app.update();
+        let lost = &b"{\"error\":\"the connection to the server is lost\"}\n"[..];
+        let ready = &b"{\"ready\":{\"joined\":false,\"placed\":false,\"terrain\":false,\"meshing\":\"not_rendered\"}}\n"[..];
+        let read = peer.read(&mut reply).expect("the answer came in this tick");
+        assert_eq!(reply.get(..read), Some(lost));
+        let cases = [
+            ("player", lost),
+            ("target", lost),
+            ("entities", lost),
+            ("block 0 64 0", lost),
+            ("look 0 0", lost),
+            ("hold forward 1", lost),
+            ("attack", lost),
+            ("slot 1", lost),
+            ("chat x", lost),
+            ("command list", lost),
+            ("ready", ready),
+        ];
+        for (request, expected) in cases {
+            peer.write_all(format!("{request}\n").as_bytes())
+                .expect("the peer writes");
+            app.update();
+            let read = peer.read(&mut reply).expect("the answer came in this tick");
+            assert_eq!(reply.get(..read), Some(expected), "{request}");
+        }
     }
 }

@@ -69,6 +69,10 @@ impl InputScript {
         self.steps.is_empty()
     }
 
+    pub(crate) fn skip_waits(&mut self) {
+        self.steps.retain(|step| !matches!(step, Step::Wait(_)));
+    }
+
     pub(crate) fn key(&mut self, chord: Chord, frames: u32) {
         self.push_presses(chord);
         self.steps.push_back(Step::Wait(frames.saturating_sub(1)));

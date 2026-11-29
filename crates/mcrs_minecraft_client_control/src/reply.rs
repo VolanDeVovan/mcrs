@@ -57,6 +57,8 @@ pub struct EntityState {
     pub y: f64,
     pub z: f64,
     pub distance: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

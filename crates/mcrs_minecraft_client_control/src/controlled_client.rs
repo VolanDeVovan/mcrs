@@ -13,6 +13,7 @@ use mcrs_minecraft_client_world::block_breaking;
 use mcrs_minecraft_client_world::block_breaking::Targets;
 use mcrs_minecraft_client_world::block_target;
 use mcrs_minecraft_client_world::block_target::Reach;
+use mcrs_minecraft_client_world::chat::OnlinePlayers;
 use mcrs_minecraft_client_world::chat::SendChat;
 use mcrs_minecraft_client_world::column_store::ColumnStore;
 use mcrs_minecraft_client_world::food_level::FoodLevel;
@@ -22,6 +23,7 @@ use mcrs_minecraft_client_world::local_motion::LocalMotion;
 use mcrs_minecraft_client_world::movement_input::MovementInput;
 use mcrs_minecraft_client_world::player::Player;
 use mcrs_minecraft_client_world::player_load::PlayerLoad;
+use mcrs_minecraft_client_world::screen::Screen;
 use mcrs_minecraft_client_world::scripted_input::ScriptedInput;
 use mcrs_minecraft_damage::Vitals;
 use mcrs_minecraft_engine_item::Selected;
@@ -39,6 +41,7 @@ use mcrs_voxel::ColumnPos;
 
 use crate::meshed::Meshed;
 use crate::reply;
+use crate::request::Condition;
 
 pub(crate) const TERRAIN_RADIUS: i32 = 2;
 
@@ -67,7 +70,17 @@ pub(crate) struct ControlledClient<'w, 's> {
     meshed: Option<Res<'w, Meshed>>,
     scripted: Option<ResMut<'w, ScriptedInput>>,
     chat: Option<ResMut<'w, Messages<SendChat>>>,
+    players: Option<Res<'w, OnlinePlayers>>,
     window: Query<'w, 's, (), With<PrimaryWindow>>,
+    screen: Option<Res<'w, Screen>>,
+    was_open: Local<'s, bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Session {
+    Absent,
+    Open,
+    Lost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +93,7 @@ pub(crate) enum Missing {
     EmptyMessage,
     LongMessage,
     Window,
+    Connection,
 }
 
 impl Missing {
@@ -93,6 +107,7 @@ impl Missing {
             Self::EmptyMessage => "the message is empty",
             Self::LongMessage => "the message is longer than 256 characters",
             Self::Window => "this client has no window to take keys and pointer input",
+            Self::Connection => "the connection to the server is lost",
         }
     }
 }
@@ -142,6 +157,36 @@ impl ControlledClient<'_, '_> {
         }
     }
 
+    pub(crate) fn reached(&self, condition: Condition) -> bool {
+        match condition {
+            Condition::Joined => self.ready().joined,
+            Condition::WorldReady => {
+                let ready = self.ready();
+                ready.terrain && ready.meshing != reply::Meshing::Pending
+            }
+            Condition::OnGround => self.player().is_ok_and(|player| player.on_ground),
+        }
+    }
+
+    pub(crate) fn observe_session(&mut self) {
+        if !self.connections.is_empty() {
+            *self.was_open = true;
+        }
+    }
+
+    pub(crate) fn session(&self) -> Session {
+        let menu_less = self.screen.is_none();
+        if !self.connections.is_empty() {
+            Session::Open
+        } else if self.screen.as_deref() == Some(&Screen::Disconnected)
+            || (menu_less && *self.was_open)
+        {
+            Session::Lost
+        } else {
+            Session::Absent
+        }
+    }
+
     pub(crate) fn player(&self) -> Result<reply::PlayerState, Missing> {
         let player = self.player.single().map_err(|_| Missing::Player)?;
         let translation = player.transform.translation;
@@ -184,7 +229,7 @@ impl ControlledClient<'_, '_> {
             Some(block_target::Target::Entity(hit)) => self.entities.get(hit.entity).map_or(
                 reply::Target::None,
                 |(_, client, motion, _)| {
-                    reply::Target::Entity(entity_state(client, motion, position))
+                    reply::Target::Entity(self.entity_state(client, motion, position))
                 },
             ),
             Some(block_target::Target::Block(hit)) => reply::Target::Block {
@@ -204,8 +249,8 @@ impl ControlledClient<'_, '_> {
         let mut entities: Vec<reply::EntityState> = self
             .entities
             .iter()
-            .map(|(_, client, motion, _)| entity_state(client, motion, position))
-            .filter(|entity| entity.distance <= radius)
+            .filter(|(_, _, motion, _)| motion.current.position.distance(position) <= radius)
+            .map(|(_, client, motion, _)| self.entity_state(client, motion, position))
             .collect();
         entities.sort_by(|a, b| a.distance.total_cmp(&b.distance));
         entities.truncate(MAX_ENTITIES);
@@ -323,16 +368,26 @@ impl ControlledClient<'_, '_> {
         }));
         Ok(())
     }
-}
 
-fn entity_state(client: &ClientEntity, motion: &Motion, from: DVec3) -> reply::EntityState {
-    let position = motion.current.position;
-    reply::EntityState {
-        id: client.network_id,
-        kind: client.kind.as_static_str().to_owned(),
-        x: position.x,
-        y: position.y,
-        z: position.z,
-        distance: position.distance(from),
+    fn entity_state(
+        &self,
+        client: &ClientEntity,
+        motion: &Motion,
+        from: DVec3,
+    ) -> reply::EntityState {
+        let position = motion.current.position;
+        let name = self.players.as_deref().and_then(|players| {
+            let player = players.0.iter().find(|player| player.uuid == client.uuid)?;
+            Some(player.name.clone())
+        });
+        reply::EntityState {
+            id: client.network_id,
+            kind: client.kind.as_static_str().to_owned(),
+            x: position.x,
+            y: position.y,
+            z: position.z,
+            distance: position.distance(from),
+            name,
+        }
     }
 }

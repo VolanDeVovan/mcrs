@@ -28,5 +28,6 @@ pub use reply::Ready;
 pub use reply::Reply;
 pub use reply::Target;
 pub use request::ClickModifier;
+pub use request::Condition;
 pub use request::Request;
 pub use request::RequestError;
