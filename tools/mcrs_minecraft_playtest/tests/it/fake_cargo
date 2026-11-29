@@ -1,0 +1,13 @@
+#!/bin/sh
+package=
+while [ $# -gt 0 ]; do
+    [ "$1" = -p ] && package=$2
+    shift
+done
+out="$PWD/target/release"
+mkdir -p "$out"
+[ -e "$out/$package" ] || cp "$(dirname "$0")/fake_game" "$out/$package"
+echo "$out/$package: $PWD/docs/../game.rs $PWD/with\\ space.rs" >"$out/$package.d"
+echo "warning: a diagnostic" >&2
+echo "{\"reason\":\"compiler-artifact\",\"target\":{\"name\":\"$package\"},\"executable\":\"$out/$package\"}"
+echo '{"reason":"build-finished","success":true}'

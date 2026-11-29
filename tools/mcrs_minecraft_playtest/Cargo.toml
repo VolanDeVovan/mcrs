@@ -1,0 +1,21 @@
+[package]
+name = "mcrs_minecraft_playtest"
+description = "A command line that builds, starts, drives and stops the mcrs server, a vanilla server and the mcrs client for a playtest"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+nix.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

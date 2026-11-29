@@ -27,3 +27,4 @@ feature-unification = "workspace"
 
 [alias]
 xtask = "run --quiet --locked -p xtask --target-dir target/xtask --"
+playtest = "run --quiet --locked -p mcrs_minecraft_playtest --"
