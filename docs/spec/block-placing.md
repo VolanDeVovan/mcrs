@@ -585,7 +585,7 @@ checks the sequence, so BRK-SEQ-005 breaks the block. Experiment E46.
   swing. Both accepted placements in the frozen-world probe start swings
   ([arm-swing.md](arm-swing.md), `SWG-E3`). `SWG-U1` records the open question about repeat triggers.
 - **Reason**: [arm-swing.md](arm-swing.md) (`SWG-DEV-001`, `SWG-DEV-002`) removes duplicate packets
-  and caps swings at one per actor per tick (`#906`).
+  and caps swings at one per actor per tick.
 - **Visible to the client**: yes, only through the raw packet count (`1` instead of `2`, or `0` on a
   repeat).
 - **Bug reference**: none.

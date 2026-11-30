@@ -15,12 +15,39 @@ Target load: 10,000 players and 100,000 to 1,000,000 server-simulated entities i
 Where this note names a technique of other servers, it cites it as "technique" and states only
 the technique and its numbers.
 
-## 0. Decisions
+## Status
 
-Status: the decision "mobs are ECS entities, entity rows are deleted" (#1067) is done. The
-migration (step 3 of #1067) moved the mobs to components and deleted the entity rows crate. A name that does not exist yet is marked "planned".
-The decision of #1067 does not change the player part (`PlayerRows`, the player layer of `BodyGrid`). It keeps its
-current path, and its own issue decides who writes it.
+This note is partly a plan. A name that does not exist in the code is marked "planned".
+
+Built:
+
+- the kernel `mcrs_minecraft_physics`: `tick_entity`, `tick_player`, `server_part`,
+  `select_pose`, `push_entity`, `move_body`, `resolve`, `query_colliders`, `observed_velocity`,
+  `apply_teleport`, `CollisionTable`, `BlockOverlay`, `BodyGrid`, `GridRow`, `ColliderEnds`;
+- mobs, items and falling blocks as ECS entities stepped by `MotionStep` of
+  `mcrs_minecraft_engine_entity_motion` with `par_iter_mut().for_each_init` (the
+  entity rows crate is deleted);
+- `BodyGrid` as one resource with one owner system (`body_grid_owner.rs`), `StirredTiles`,
+  `Movers`, `MobIntent`;
+- the sorted write queue `EntityWrites` of `mcrs_minecraft_engine_physics` (sorted by target
+  `EntityUuid`, `WriterKey`, sequence), the crowd hits, and the hit apply points of `DamageSet`;
+- `EntityUuid`, `BirthSource`, `WriterKey`, `YzxPos` and `TileKey` in `mcrs_minecraft_entity_key`;
+- the AI stage kernel `mcrs_minecraft_brain` with `AiDelay` and its engine plugin
+  `mcrs_minecraft_engine_brain`;
+- L0 and L1 of the movement checks (`MoveGuard` in `mcrs_minecraft_move_validate`, driven by the
+  bridge of `mcrs_minecraft_engine_edge`); the L2 kernel `mcrs_minecraft_move_predict`
+  (`Prediction`, `KeptChanges`, `Pusher`), which the server does not run yet;
+- the random-tick walk of §7.4 (`mcrs_minecraft_simulation`, `block_tile.rs` of
+  `mcrs_minecraft_engine_world`, `mcrs_minecraft_engine_block`).
+
+Not built: `PlayerRows` and the player layer of `BodyGrid` (the player position is still
+`Transform`); collider groups and explosion groups (`ColliderEnds` has no engine user); per-thread
+queues and the claim arbitration of §3.7; `RiderPlaced` and mount trees; the exact-parity driver
+(`step_entities_in_order`, `TickListSeq`); `HaloBodies` and the cell layouts of §7.3; the position
+table (`PositionRow`); the in-air batch; the per-tile dependency counters of §3.9; L2 on the
+server; the block shards of §7.5 beyond random ticks.
+
+## 0. Decisions
 
 | Question | Decision | Section |
 |----------|----------|---------|
@@ -31,9 +58,9 @@ current path, and its own issue decides who writes it.
 | Order key | the persisted UUID of PHY-CMP-013, never the network id | §4 |
 | Writers | one writer per component in each phase; commands before the grid update; the block domain in `WorldWrite` (PHY-BLK-001); a server vehicle places its rider (PHY-SRV-011) | §3.7 |
 | Writes and claims | queue entries from per-thread queues; one serial system applies them in the order (`EntityUuid` of the target, `WriterKey`, write tick, sequence); writes in the one apply step after the pass of the same tick, one tick later from another cell (PHY-CMP-015), claims after the block domain (PHY-CMP-017) | §3.7 |
-| Frozen state | `BodyGrid` is one resource with one owner system (planned). The owner system updates the tiles of the movers, the spawns and the despawns before the pass. The pass reads the grid of the previous tick | §3.4 |
+| Frozen state | `BodyGrid` is one resource with one owner system. The owner system updates the tiles of the movers, the spawns and the despawns before the pass. The pass reads the grid of the previous tick | §3.4 |
 | AI | eight reflexes in the hot tick; decisions in an AI stage on an isolated pool at the vanilla periods; versioned snapshot; late decisions applied per tile; proposals per component; `max_lag` 2; `AiDelay::Inline` in exact-parity mode | §5 |
-| Data layout | every moving entity that is not a player (items, falling blocks, primed TNT, orbs, projectiles, mobs) is an ECS entity with components, which one parallel pass steps with a section window per entity; players are rows. Entity rows are deleted (planned: #1067) | §6, §6.9 |
+| Data layout | every moving entity that is not a player (items, falling blocks, primed TNT, orbs, projectiles, mobs) is an ECS entity with components, which one parallel pass steps with a section window per entity; players are rows (planned). Entity rows are deleted (#1067) | §6, §6.9 |
 | Partition | one world per dimension in a process; tiles as work units; cells for placement across processes | §7 |
 | Block domain | block tiles of 4 × 4 columns, 2 × 2 colours, dependency-driven phases, region-only access, undo and re-run for chains that leave the region | §7.4, §7.5 |
 | Players | L0 and L1 on the network threads, per connection in stream order; L2 in the world before the entity pass, so entities see the moves of this tick (PHY-CMP-021); the server copy follows PHY-CMP-023 | §8 |
@@ -159,9 +186,10 @@ Per tile, the grid holds the public bodies sorted by bucket (4 × 4 blocks, full
 `EntityUuid`. A query merges the sorted runs of the buckets that it touches, which gives the order
 of PHY-CMP-012 step 4 without a sort.
 
-`BodyGrid` (planned: one resource in `mcrs_minecraft_physics`) holds `F_T` for each tile: the
+`BodyGrid` (one resource in `mcrs_minecraft_physics`) holds `F_T` for each tile: the
 bodies in bucket order and the index of the first body of each bucket, so a query takes the bodies
-of a bucket as one slice. The grid has one owner system. Before `MotionStep`, the owner system
+of a bucket as one slice. The grid has one owner system (`body_grid_owner.rs` of
+`mcrs_minecraft_engine_entity_motion`). It holds no players yet. Before `MotionStep`, the owner system
 updates the tiles of the movers, of the spawns and of the despawns. It also updates the rows of
 the movers of the pass before, so the previous position of an entity that stopped becomes its
 position (PHY-CMP-027). The step reads the grid of the previous tick. The step does not write the grid, so it needs no back buffer and no swap.
@@ -171,7 +199,7 @@ grants, the apply step, commands and the life cycle. Each of them changes
 the components of the entity and appends the entity to one dirty list. The owner system drains the
 dirty list. No other system writes the entity layer; the player layer keeps its current path (§0).
 The cost of the update is proportional to the movers,
-not to the bodies; the migration pull request measures it with the bench `entity_pass`.
+not to the bodies; the bench `entity_pass` of `mcrs_minecraft_engine_physics` measures it.
 
 Measured on the row design with the bench `entity_pass` (50k walkers, half of them walking, and 50k items at rest on
 32 × 32 tiles) on the amd64 host: AMD EPYC 9454, 16 logical CPUs on 8 cores, shared with other
@@ -238,7 +266,7 @@ steps them, root first. The vehicle reads the input of a controlling passenger f
 start-of-tick state.
 
 - A server vehicle that carries a player sets the position of the player (PHY-ORD-014 step 3,
-  PHY-SRV-011). The pass does not write `PlayerRows`: it emits a `RiderPlaced` message, which the
+  PHY-SRV-011). The pass does not write `PlayerRows`: it emits a `RiderPlaced` message (planned), which the
   player-row writer applies in `Project`, in the same tick, before the output. While the player
   rides, `predict` takes only the rotation from the client and runs no movement check.
 - A vehicle that a client controls is written in `ClientInput` from the vehicle moves, before the
@@ -273,8 +301,10 @@ of its own thread. No lock is taken: each thread owns its queue. The apply step 
 motion pass of the same tick, and the claim arbitration runs later in `WorldWrite`. At each of them, one serial system takes the queues of every thread. It sorts the entries by
 (`EntityUuid` of the target, `WriterKey`, write tick, sequence) and applies them. The order never uses the Bevy
 `Entity`. A write from another cell arrives in the cell mail and joins the apply step of `T + 1`. A claim from another cell arrives one tick late in the same way. For one layout, the order and the f64 sum order do not depend on the thread count or the task split. The writes from the cell of the target keep the same order in each layout. A write from another cell can apply one tick later than in a layout of one cell, so a target can see another order there (PHY-DEV-005). No write waits for the start of
-the next tick, and `DomainInput` holds no write from the own cell. `WriterKey` and `YzxPos` move to
-`mcrs_minecraft_entity_key` (planned).
+the next tick, and `DomainInput` holds no write from the own cell. `WriterKey` and `YzxPos` are in
+`mcrs_minecraft_entity_key`. Today one queue, `EntityWrites` of `mcrs_minecraft_engine_physics`,
+takes the writes and sorts them by (target `EntityUuid`, `WriterKey`, sequence); the per-thread
+queues and the claim arbitration are planned.
 
 ```rust
 pub enum WriterKey {              // variant order is the order of PHY-CMP-017
@@ -305,7 +335,7 @@ it is an own hit of the sorted queue, applied after the pass (DMG-ORD-002).
 
 ### 3.8 Exact-parity mode
 
-Exact-parity mode is one world with every link `Inline`. It uses none of
+Exact-parity mode (planned) is one world with every link `Inline`. It uses none of
 PHY-CMP-008, 009, 012, 014, 015, 017, 018 or 020. One sequential driver runs the dimension tick in the
 order of PHY-ORD-010:
 
@@ -315,7 +345,7 @@ order of PHY-ORD-010:
 3. In each dimension: the world border, the weather, the time, the scheduled block ticks, the
    scheduled fluid ticks, the raids, the random ticks and precipitation, the client broadcast, the
    block events (SIM-TICK-002).
-4. `step_entities_in_order` over the entities in `TickListSeq` order, with a live collider view,
+4. `step_entities_in_order` (planned) over the entities in `TickListSeq` (planned) order, with a live collider view,
    sequential push (PHY-PSH-006), immediate writes and claims, and AI with `AiDelay::Inline`
    (AIT-LAG-011).
 5. The block entities, then the life cycle and the output.
@@ -325,7 +355,9 @@ The kernel functions and the decision functions are the same as in the sharded m
 
 ### 3.9 Schedule of a tick
 
-Bevy schedules the systems of the `TickSet` phases. Inside one system, the work units are tiles
+Bevy schedules the systems of the `TickSet` phases (`mcrs_minecraft_engine_world::tick::TickSet`).
+The plan below is not fully built: the dependency counters, the groups, `predict` and the server
+part of each player do not exist yet. Inside one system, the work units are tiles
 or groups, and a task starts when its dependency counter reaches zero: each task that it reads from
 decrements the counter when it ends. The counters live in the system for one tick, on the Bevy
 compute pool. This is the only scheduling below Bevy.
@@ -402,14 +434,15 @@ The birth inputs of two new UUIDs never repeat in one server: the dimension key 
 dimensions, and a command runs in the cell that owns the column of its source block. No input is a
 cell index, so one cell and many cells give the same UUIDs. A spawn with a given UUID is refused when
 an entity of the world that applies it has that UUID. Thus two entities of one world never compare
-equal (PHY-CMP-024). `EntityBirths` in `mcrs_minecraft_engine` reads the inputs of a world. A UUID from a save, a load or a
+equal (PHY-CMP-024). `EntityBirths` in `mcrs_minecraft_engine_world` reads the inputs of a world. A UUID from a save, a load or a
 summon `UUID` stays as it is. The phase offset of PHY-CMP-016 is the two lowest bits of the UUID,
 so the save does not keep it.
 
 A player has the UUID of its profile, so it never gets a new UUID. The player file keeps no key of
-this implementation. A read drops the `mcrs:birth` compound of an older file.
+this implementation.
 
-The birth tick reads the birth clock of the coordinator. The file `data/mcrs/birth_clock.dat` holds
+The birth tick reads the birth clock of the coordinator (`birth_clock.rs` of
+`mcrs_minecraft_engine_host`). The file `data/mcrs/birth_clock.dat` holds
 the value that the clock reaches at the next save, one autosave interval ahead. After a crash, the
 clock thus continues above every tick that a saved UUID can hold as a birth input.
 
@@ -526,35 +559,35 @@ L0/L1. It waits for the AI stage only at `T + max_lag`, or always in `AiDelay::F
 
 Every moving entity that is not a player is an ECS entity with components (§6.3): items, falling blocks, primed TNT, orbs, projectiles and mobs. Entities that push nothing read no body grid. A kind from a vanilla plugin or a third-party plugin is a set of components with no store of its own (§6.9). Each hot field has one home.
 
-Entity rows are deleted (planned: #1067). The code still has mob rows until the migration pull request. A row attribute side table becomes an attribute component, and a despawn releases it. Players stay rows (§6.3).
+Entity rows are deleted. Attributes of a mob are a component, and a despawn releases them. Players are to become rows (planned, §6.3).
 
 ### 6.2 Resources
 
 | Resource | Content | Written by |
 |----------|---------|--------------------------|
 | `Movers` | the moving entities that moved in the last motion pass | the motion pass (§6.3) |
-| `PlayerRows` | the rows of players: the accepted state and the server copy | `predict` and the server part of each player |
-| `BodyGrid` | the grid and the position table; one resource (planned) | its owner system, before `MotionStep` |
+| `PlayerRows` (planned) | the rows of players: the accepted state and the server copy | `predict` and the server part of each player |
+| `BodyGrid` | the grid; the position table is planned | its owner system, before `MotionStep` |
 | `ColliderEnds` | end boxes of hard colliders, with a ready counter per tile | collider groups |
-| per-thread queues (planned) | per thread: crowd candidates, impulses, damage, claims, expiry | `MotionStep` and the groups; one serial system applies them (§3.7) |
+| per-thread queues (planned; today `EntityWrites`, `CrowdCandidates`) | per thread: crowd candidates, impulses, damage, claims, expiry | `MotionStep` and the groups; one serial system applies them (§3.7) |
 
-`predict` takes `ResMut<PlayerRows>` and `Res<BodyGrid>`; `entity_tick` takes the rest.
-Bevy runs them in parallel.
+Planned: `predict` takes `ResMut<PlayerRows>` and `Res<BodyGrid>`; the entity pass takes the
+rest, and Bevy runs them in parallel.
 
 ### 6.3 Entities and the life cycle
 
 Players: see §0.
 
-A mob is a Bevy entity (planned). It has these components:
+A mob is a Bevy entity. It has these components:
 
 | Component | Content |
 |-----------|---------|
 | `Mob` | identity; the index `EntityUuid -> Entity` has one owner |
 | `EntityUuid` | the order key (§4) |
-| `MotionState` | the body, the rest and the age, as for the items |
-| `MotionKind` | the `MotionRow` of the kind |
+| `MotionState` | the body, the rest and the age, as for the items (`mcrs_minecraft_engine_entity_motion`) |
+| `MotionKind` | the `MotionRow` of the kind; `mob_row` of `mcrs_minecraft_engine_physics` builds it from the entity type |
 | `MobIntent` | the intent of the brain; the brain writes it, the step reads it |
-| `MobBrain` | the brain state (`mcrs_minecraft_engine_brain`) |
+| `MobBrain` | the brain state (`mcrs_minecraft_brain`; scheduled by `mcrs_minecraft_engine_brain`) |
 | a component for each side column | for example the steering state and the attributes |
 
 The kernel steps one `EntityState` with its `MotionRow` (`tick_entity`). The step reads both from the
@@ -576,7 +609,7 @@ components of the entity.
   deleted.
 - **Tile crossing.** No row moves. The publisher derives the crossing from the position with
   `Assigned`, `PublishedTile` and `Departures`.
-- **Players** are rows (approved decision 3). `Transform` stops being the truth for a player:
+- **Players** are to be rows (approved decision 3, planned). Then `Transform` stops being the truth for a player:
   `column_streams`, `movement`, `cell_crossing`, `publish_player_tiles` and persistence read the
   accepted state in `PlayerRows` (MVC-PRED-012).
 - A side column is a component. It never has a side table keyed by `EntityId`.
@@ -590,7 +623,7 @@ and the shared `Orientation`, and players and server entities use the same `Tile
 
 ### 6.4 Classification
 
-| Data | Class (bevy-ecs) | Home | Writer |
+| Data | Class (`docs/ecs.md`) | Home | Writer |
 |------|------------------|------|--------|
 | position, velocity, rotation, pose, motion state, rest, steering of an entity | authoritative | components (`MotionState` and the side components); players: `PlayerRows` | the writer of the phase (§3.7) |
 | motion class, UUID | authoritative, immutable | components (`MotionKind`, `EntityUuid`) | the life cycle |
@@ -610,19 +643,21 @@ and the shared `Orientation`, and players and server entities use the same `Tile
 ### 6.5 The grid row and the position table
 
 ```rust
-pub struct GridRow {                        // 104 bytes; bodies only
+pub struct GridRow {                        // bodies only
     pub position: DVec3,
     pub previous: DVec3,                    // at the start of the last tick (PHY-CMP-027)
     pub half_width: f32,
     pub height: f32,
     pub key: EntityUuid,
+    pub id: EntityId,
     pub root_vehicle: EntityId,
     pub team: TeamSlot,
-    pub flags: GridFlags,                   // pushable, push_targets, collider kind, spectator,
-                                            // no physics, carries passenger, is passenger
+    pub flags: GridFlags,                   // pushable, collider kind, spectator, no physics,
+                                            // carries passenger, is passenger
+    pub push_targets: PushTargets,
 }
 
-pub struct PositionRow {                    // 32 bytes; every entity and player
+pub struct PositionRow {                    // planned; 32 bytes; every entity and player
     pub position: DVec3,
     pub kind: KindSlot,
     pub flags: u16,
@@ -630,7 +665,7 @@ pub struct PositionRow {                    // 32 bytes; every entity and player
 }
 ```
 
-The same owner system updates the position table. It covers what the hot steps read outside the grid: a look target, the player that
+The same owner system is to update the position table (planned). It covers what the hot steps read outside the grid: a look target, the player that
 an orb moves to, a leash holder, the target of a homing bullet. A reference to an entity in another
 cell reads the halo copy of this table, never a null.
 
@@ -675,7 +710,7 @@ up).
 
 `MotionKind` is a value, so entities of several classes share an archetype. The in-air entities batch
 in f64 lanes of 4, bit-identical to the scalar path. The batch path needs a sort by class or a marker
-per class. This is planned and not measured; the migration pull request measures the batch.
+per class. This is planned and not measured.
 
 ### 6.9 A moving entity kind from a plugin
 
@@ -725,13 +760,13 @@ with a `Landed`. A system in these sets changes or cancels a start or a landing.
 | a bot | the kernel alone: `tick_entity` with its own block source |
 | a headless client, a replay viewer, an online map | the motion pass without the replication crate |
 | a minigame server | its own kinds and `MotionRow` values; a cancel of a fall or a landing in the review sets of the falling block |
-| a proxy, another server | the tracker; it is not public yet (#784) |
+| a proxy, another server | the tracker; it is not public yet |
 
 Open points:
 
-- The tracker is not public (#784).
-- Block behaviours from plugins and the automatic start of a fall are open (#785).
-- The order of block packets against entity packets, and `add_transient_block`, are open (#787).
+- The tracker is not public.
+- Block behaviours from plugins and the automatic start of a fall are open.
+- The order of block packets against entity packets, and `add_transient_block`, are open.
 - A network id does not return to the allocator of the cell.
 
 ## 7. Partitioning
@@ -762,7 +797,7 @@ Decision: one world per dimension in a process. Cells are for placement across p
 
 | Case | Rule |
 |------|------|
-| A zone crosses into a neighbour's column | the halo, `HaloBodies` (grid rows) and the halo copy of the position table, at the start of the tick |
+| A zone crosses into a neighbour's column | the halo, `HaloBodies` (planned; grid rows) and the halo copy of the position table, at the start of the tick |
 | An entity walks into a neighbour's column | hysteresis `N` = 8 blocks; a mount tree crosses as one unit; the brain state goes with it |
 | A displacement of 30 blocks or more in one tick that leaves the cell | a teleport at the next tick (technique); bounds C2 |
 | Writes and block-domain writes for an entity of another cell | cell mail of `T`, into the queue of the apply step of `T + 1` |
@@ -906,7 +941,9 @@ between tiles exist only in a boundary-level instance.
 | L1 → L2 | `DimInputs` | one `ClientTick` per client tick |
 | L2 | the world, `Simulate`, parallel over players | in parallel with `entity_tick` |
 
-L0 and L1 leave the serial `bridge_inbound` loop (~5 ms at 50k packets per tick today).
+Today L0 and L1 run in the bridge of `mcrs_minecraft_engine_edge` (`bridge.rs`); moving them out
+of the serial inbound loop (~5 ms at 50k packets per tick) is open (question 46). L2 does not run
+on the server yet.
 
 ### 8.2 L2 next to the entity pass
 
@@ -996,15 +1033,19 @@ an impulse that the server sends to the client (PHY-SRV-007) starts from it.
 
 | Crate | Bevy | Content |
 |-------|------|---------|
-| `mcrs_minecraft_physics` (new) | no | numbers and the sine table, shapes, tables (types), masks, world and body views, the query of PHY-SHP-012, the move procedure, step-up, flags, ticks, `PlayerState`, `tick_player`, PHY-SRV-008 and PHY-SRV-010, push, rest, in-air batch, `BodyGrid` |
-| `mcrs_minecraft_collision_table` (new) | no | builds `CollisionTable` from the block definitions of `mcrs_minecraft_block` |
-| `mcrs_minecraft_entity_key` | no | `EntityUuid`, `WriterKey`, `YzxPos` (planned: `WriterKey` and `YzxPos` move here) |
-| `mcrs_minecraft_move_validate` (new) | no | L0, L1 |
-| `mcrs_minecraft_move_predict` (new) | no | L2, `KeptChanges`, `Pusher` |
-| `mcrs_minecraft_engine_physics` (new) | yes | the resources of §6.2, `entity_tick`, the grid update, the apply step of the queues and claims, the life cycle, brick projection, tile events, the AI link |
-| `mcrs_minecraft_brain` (new) | no | the AI stage kernel |
-| `mcrs_minecraft_engine` (extended) | yes | L0/L1 hooks on the network threads, L2 systems, crossing, `PlayerRows` consumers |
-| `mcrs_minecraft_replication` (extended) | no | the codec for entities that are not players (REPL §7.11) |
+| `mcrs_minecraft_physics` | no | numbers, shapes, tables (types), masks, world and body views, the query of PHY-SHP-012, the move procedure, step-up, flags, ticks, `PlayerState`, `tick_player`, `select_pose`, PHY-SRV-008 and PHY-SRV-010, push, rest, `BodyGrid`, `ColliderEnds`, `BlockOverlay` |
+| `mcrs_minecraft_numeric` | no | the sine table of PHY-NUM-005 |
+| `mcrs_minecraft_collision_table` | no | builds `CollisionTable` from the block definitions of `mcrs_minecraft_block`; `BlockWorld` |
+| `mcrs_minecraft_entity_key` | no | `EntityUuid`, `BirthSource`, `WriterKey`, `YzxPos`, `TileKey` |
+| `mcrs_minecraft_move_validate` | no | L0, L1: `MoveGuard` |
+| `mcrs_minecraft_move_predict` | no | L2: `Prediction`, `KeptChanges`, `Pusher` |
+| `mcrs_minecraft_engine_entity_motion` | yes | `MotionPassPlugin`, `MotionStep`, `MotionState`, `MotionKind`, `MobIntent`, `Movers`, `StirredTiles`, `MotionHold`, `MotionId`, the owner system of `BodyGrid` |
+| `mcrs_minecraft_engine_entity_motion_replication` | yes | `Appearance`, `PublishedTile`, `Departures`, `MotionPublish` |
+| `mcrs_minecraft_engine_physics` | yes | `EntityMotionPlugin` over `BlockWorld`, `PhysicsTables`, mobs (`Mob`, `mob_row`), `EntityWrites`, crowd hits, the benches `entity_pass` and `motion_pass`, the example `state_hash` |
+| `mcrs_minecraft_brain`, `mcrs_minecraft_engine_brain` | no, yes | the AI stage kernel, `AiDelay`; its plugin |
+| `mcrs_minecraft_engine_edge` | yes | the bridge: L0 and L1 per connection, the pings of `docs/lag-compensation.md` |
+| `mcrs_minecraft_engine_player` | yes | the player components (`Transform` is still the player position), `PoseSystems`; planned: `PlayerRows` consumers |
+| `mcrs_minecraft_replication` | no | the codec for entities that are not players (REPL §7.11) |
 
 A foreign-host anticheat links `_physics`, `_collision_table`, `_move_validate` and `_move_predict`,
 implements `CollisionWorld` and `BodyView`, and gives the `Pusher` list of each player.
@@ -1030,10 +1071,11 @@ pub trait CollisionSection {
 pub struct BlockOverlay<'a, W> { base: &'a W, blocks: &'a FxHashMap<BlockPos, BlockStateId> }
 
 /// The driver picks `BodyGrid` plus `ColliderEnds`, or a live view (exact-parity mode).
+/// `NoBodies` is the empty host.
 pub trait BodyView {
     fn colliders(&self, query: Aabb, mover: EntityUuid, out: &mut Vec<EntityCollider>); // PHY-SHP-009
     fn neighbours(&self, of: &GridRow, out: &mut Vec<GridRow>);                     // PHY-RCH-006
-    fn position(&self, entity: EntityId) -> Option<PositionRow>;
+    // planned: fn position(&self, entity: EntityId) -> Option<PositionRow>;
 }
 
 /// The read-only inputs of every kernel function, passed as one value.
@@ -1049,18 +1091,15 @@ pub struct Tables {                         // PHY-NUM-005 reads the sine table 
 
 /// Which side runs the step: the flags, gravity and the bounce differ (PHY-FLG-002/003,
 /// PHY-GRV-004, PHY-RST-001).
-pub enum Side { OwnClient, Server { authority: bool } }
+pub enum Side { OwnClient, Server { authority: bool }, Viewer }
 
 /// The state `S` of PHY-ORD-007, exactly.
 pub struct PlayerState {
-    pub position: DVec3,
-    pub velocity: DVec3,
+    pub key: EntityUuid,
+    pub body: Body,                         // position, velocity, flags (on ground, horizontal,
+                                            // vertical, below, minor), support, support_missed
+                                            // (PHY-FLG-004), fall_distance, stuck
     pub pose: Pose,
-    pub flags: MoveFlags,                   // on ground, horizontal, vertical, below, minor
-    pub support: Option<BlockPos>,
-    pub support_missed: bool,               // "the last search found no block" (PHY-FLG-004)
-    pub fall_distance: f64,
-    pub stuck: DVec3,
     pub jump_delay: u8,
     pub sprint_timer: u8,
     pub jump_timer: u8,
@@ -1071,15 +1110,17 @@ pub struct PlayerState {
     pub flight0: bool,
     pub crouching: bool,
     pub swimming: bool,
-    pub using_item: bool,
+    pub item_use: ItemUse,
     pub attributes: MotionAttributes,
+    pub sprint_speed: SprintSpeed,
     pub effects: MotionEffects,
     pub may_fly: bool,
     pub flight_speed: f32,
     pub in_powder_snow0: bool,
 }
 
-pub struct PlayerRotation { pub yaw: f32, pub pitch: f32 }   // raw, never wrapped (PHY-NUM-005)
+pub struct Orientation { pub yaw: f32, pub pitch: f32, pub head_yaw: f32, pub body_yaw: f32 }
+                                            // raw, never wrapped (PHY-NUM-005)
 
 /// `input` holds the keys `K` (with the auto-jump flag), the rotation `R` and the facts `F` of
 /// PHY-ORD-007 (spectator, passenger and a vehicle that takes a jump, sleep, food, the sprint
@@ -1111,10 +1152,11 @@ pub fn push_entity<B: BodyView>(
     bodies: &B, of: &GridRow, rules: &PushRules, stream: &KeyedStream, velocity: &mut DVec3,
     scratch: &mut Scratch,
 ) -> PushOutcome;                           // pushed (PHY-SKIP-006), crowd damage, candidates
-/// The in-air batch: four entities of one class whose read zone is in loaded sections of air only
-/// (`in_open_air`); the result equals `tick_entity`, bit for bit.
+/// Planned. The in-air batch: four entities of one class whose read zone is in loaded sections of
+/// air only (`in_open_air`); the result equals `tick_entity`, bit for bit.
 pub fn tick_in_air(row: &MotionRow, lanes: &mut [EntityState; 4]) -> [TickOutcome; 4];
 
+/// Planned.
 pub fn tick_mount_tree<W: CollisionWorld, B: BodyView>(/* a root and its passengers, root first */);
 
 /// PHY-SHP-012: each collider with its source.
@@ -1134,7 +1176,7 @@ pub fn observed_velocity<W: CollisionWorld, B: BodyView>(
 ) -> VelocityCandidates;                    // up to three, and whether `y` is known
 
 /// PHY-SRV-010: apply a `player_position` packet; rotation values are f32.
-pub fn apply_teleport(state: &mut PlayerState, rotation: &mut PlayerRotation, packet: &Teleport);
+pub fn apply_teleport(state: &mut PlayerState, rotation: &mut Orientation, packet: &Teleport);
 
 /// PHY-MOV-001. A `piston` move first passes `limit_piston` (PHY-BLK-002), which the block
 /// domain calls with the sums of the entity for the game tick.
@@ -1151,16 +1193,16 @@ pub fn move_body<W: CollisionWorld, B: BodyView>(
 #[must_use] pub fn intersects<W: CollisionWorld, B: BodyView>(
     view: View<'_, W, B>, entity: &QueryEntity, bounds: Aabb, entities: &mut Vec<EntityCollider>,
 ) -> bool;
-#[must_use] pub fn read_zone(body: &Body, row: &MotionRow, displacement: DVec3) -> Aabb;
+#[must_use] pub fn read_zone(bounds: Aabb, displacement: DVec3, step_height: f32) -> Aabb;
 
 /// End boxes of the hard colliders per tile; `ready(tile)` is `None` until every collider group
 /// that touches the tile has finished.
 pub struct ColliderEnds { tiles: BTreeMap<TileKey, TileEnds> }
 /// One resource with one owner system; the step reads the grid of the previous tick.
-pub struct BodyGrid { tiles: BTreeMap<TileKey, GridTile> }
+pub struct BodyGrid { tiles: FxHashMap<TileKey, TileBodies>, reach: f32 }
 ```
 
-The per-thread queues and the sorted queue (planned) are generic: the write, claim and expiry types come with the steps
+The per-thread queues (planned) and the sorted queue are generic: the write, claim and expiry types come with the steps
 that fill them, and the kernel never reads them. An entry carries the target `EntityUuid`, a
 `WriterKey`, the write tick, a sequence and the effect; the order never reads the Bevy `Entity`. `BlockOverlay` returns
 no masks for a section with an overlay block, because the masks of the base do not know the overlay.
@@ -1170,7 +1212,8 @@ query returns a `SourcedCollider` in place of a tuple. A function with more than
 takes a struct (`Probe`, `Mover`). The behaviour is the same; the change keeps each signature
 short.
 
-**Boundaries that must be fixed now**, because the serial proposals depend on them:
+**Boundaries that the serial proposals depend on.** All exist except the per-thread queue
+entries (one sorted queue exists) and the ready counter of `ColliderEnds` in the engine:
 
 | Boundary | Why now |
 |----------|---------|
@@ -1220,8 +1263,17 @@ short.
 
 ### 10.3 Thread count, layout, keys
 
-- `tests/it/tick_determinism.rs` with entities, AI (`AiDelay::Fixed(1)`), players, pistons and TNT:
-  `Inline` against `Thread` gives equal world hashes and tile deltas.
+- `tests/it/tick_determinism.rs` of `mcrs_minecraft_server` ticks a world of two cells once with
+  every world inline on one thread and once with threads, hashes section, column, light,
+  block-entity and player-position state after each tick, and fails at the first tick that differs.
+  Planned: entities, AI (`AiDelay::Fixed(1)`), pistons and TNT, and the tile deltas.
+- The example `state_hash` of `mcrs_minecraft_engine_physics` steps a scene of 50,000 walkers and
+  50,000 items on 32 × 32 tiles and prints a hash of the states after `<ticks>` ticks. The hash is
+  the same for any thread count:
+
+  ```sh
+  cargo run --release -p mcrs_minecraft_engine_physics --example state_hash -- <threads> <ticks>
+  ```
 - One world against four cells: equal, except C2, C3 and C5 cases, which the test reports.
 - Save and load in the middle of a run: the run after the load equals the run without it.
 - AI: a slowed stage with `AtLeast(1)` gives the same results per entity as `Fixed(1)`; none applies
@@ -1243,8 +1295,10 @@ creaking whose home block is in another cell; block-break progress reaches every
 
 ### 10.6 Benchmarks
 
-- `crates/mcrs_minecraft_physics/benches/`: one benchmark for each kernel entry point.
-- `tick_load` and `bot_load`: 10k players with 100k and 1M entities; they measure the AI lag and the host time between ticks.
+- `crates/mcrs_minecraft_physics/benches/kernel.rs`: the kernel entry points.
+- `entity_pass` and `motion_pass` of `mcrs_minecraft_engine_physics`: the entity pass.
+- `bot_load` of `mcrs_minecraft_server`: players with entities; it measures the AI lag and the
+  host time between ticks. A `tick_load` bench with 10k players and 1M entities is planned.
 
 ## 15. Open questions
 
@@ -1289,7 +1343,6 @@ creaking whose home block is in another cell; block-break progress reaches every
     inline runner of PATH-DET-004 reads the table of the same tick, so no version is necessary. The
     AI stage of A1 runs a search after its issue tick; then the snapshot of each tick must name the
     table (for example an `Arc`), and a search keeps the table of its issue tick.
-66. Mobs on entities (#1067), what the decision leaves open. Open (design). Who writes the player
-    layer of `BodyGrid` after `predict`, when the grid has one owner system. Whether one serial
-    system keeps the apply step within budget at 1M entities. The migration pull request measures
-    the second.
+66. Mobs on entities (done), what the decision leaves open. Open (design). Who writes the
+    player layer of `BodyGrid` after `predict`, when the grid has one owner system. Whether one
+    serial system keeps the apply step within budget at 1M entities (not measured).

@@ -19,18 +19,26 @@ appendix.
 ## 1. Position in the pipeline
 
 The stage runs over one column, after the density fill has written stone and
-fluid, and before carving. Both halves of that sentence are part of the
-definition: rules read `depthAbove`/`depthBelow` off real blocks, so fill must be
-complete; and carving must come after, because carved rock is not re-surfaced —
-a cave wall is stone, not grass.
+fluid. Rules read `depthAbove`/`depthBelow` off the filled blocks, so fill must
+be complete; and carved rock is not re-surfaced — a cave wall is stone, not
+grass.
 
-The reference does re-apply the rules at one position when a carver opens a
-cavity directly under grass or mycelium, over a 1 × 1 × 1 volume with the depths
-pinned to one and biome folding disabled. That path is **not implemented here**;
-until it is, dirt under a carved overhang stays dirt where the reference would
-put grass.
+Carving runs inside the same descent (`apply_material_surface`,
+`crates/mcrs_minecraft_worldgen_generator/src/surface.rs`). The modern carvers
+only mark their mask, which is complete before the descent starts. The rules
+choose each solid block first, and a carved block that is not uncarvable asks
+the fluid field at zero density what it becomes (`aquifer.md` §8); the
+uncarvable test reads the rule's block, not the one standing in the column. Air
+and water from the fill are never carved. The reference re-applies the rules at
+one position when a carver opens a cavity directly under grass or mycelium, with
+the depth above pinned to one; here, when carving removes the top block of a
+solid run and the rules made the block under it dirt, the rules are asked again
+for that block as if it were the top, with its real depth below and water
+level, so a carved surface grows its top block back. Beta keeps its own order,
+surface first and then its carvers, and a modern column without a material
+program carves its solid blocks as they stand (`carve_unsurfaced`).
 
-Its footprints are zero in both directions (`scattering.md` §2). Horizontal
+Its footprints are zero in both directions (`worldgen.md` §8). Horizontal
 gradients are read from the column's own 16 × 16 height map with the edges
 clamped inward, so no neighbour is touched. The stage is therefore trivially
 parallel and its order across columns is unobservable.
@@ -332,7 +340,7 @@ top-down over air and aborts if it would grow out of water.
 
 **Frozen ocean icebergs** are built **after**, so the rules do not touch them.
 Same two-noise shape, plus a snow cap of random depth above a random height and
-packed ice below, with probabilistic holes.
+packed ice below, with probabilistic holes. They skip carved positions.
 
 **S17. Neither extension may be moved across the rule pass.** Pillars before,
 icebergs after; swapping either changes what the world looks like, not just how
@@ -358,7 +366,7 @@ icebergs in deep frozen ocean are two blocks taller than the reference's.
 | Value | Category | Where it lives | Owner |
 | --- | --- | --- | --- |
 | Seed, rule and condition assets, block registry | authoritative truth | assets and config | the loader |
-| Compiled tape, interned conditions, noises, biome sets, vein nodes | derived, materialized once per world | `Resource(Arc<MaterialProgram>)` | the compile system |
+| Compiled tape, interned conditions, noises, biome sets, vein nodes | derived, materialized once per dimension | `Arc<MaterialProgram>` in the dimension's `DimensionPlan`, shared with the generation stage through `FillContext` | the plan build (`build_router`) |
 | `surfaceDepth`, `minSurfaceLevel`, gradients, biome tri-states | derived per column | task-local scratch | the descent |
 | `depthAbove`, `depthBelow`, `waterLevel`, condition and noise caches | derived per step | the same scratch | the descent |
 | Blocks after the pass | truth once edited | `ColumnBlocks`, then section palettes | the generation task |
@@ -369,13 +377,12 @@ generation status, which already exists; a marker component on a section for it
 would be a second representation of a fact that already has one.
 
 **S19. It contributes no components either.** Generation lives outside the ECS
-(`worldgen.md` X1). The only ECS-visible objects are the rule and condition
-assets and the compiled program. The program is part of the router's own build,
-so it is *built* where the router is built rather than cloned in, and it never
-touches the per-tick extract. Today that is one router, from the one noise
-settings the world preset names, shared by every sub-app; when a preset carries
-settings per dimension, each dimension's rules come with its own router and
-nothing about this stage changes.
+(`worldgen.md` X1). The rule and condition registries are the only inputs. The
+program is part of the router's own build: `build_dimension_router`
+(`crates/mcrs_minecraft_worldgen/src/router.rs`) compiles each dimension's
+noise settings into its `NoiseRouter` and its `MaterialProgram` together, once
+per dimension, when the dimension plans are built. Nothing about the program is
+read per tick.
 
 **S20. The scratch is reused per worker, not allocated per column.** The
 condition and noise caches, the preliminary-surface buffer and the prefilled vein
@@ -425,16 +432,14 @@ from its caller, and an unresolvable state is a load error (S8). The alternative
 compiling material rules on the far side of the crate boundary where the registry
 lives, costs S15.
 
-**The assets have to reach the loader at all.** The runtime dependency walk
-starts from the terrain roots and nothing else, so today none of the nine noises
-the stage samples directly and none of the vein density functions is loaded, even
-though every one of them is on disk. Two sources close it: a walk of the material
-rule tree, which finds the noises named by `noise_threshold` and the density
-functions named by `ore_vein`; and a fixed list for the rest, because
-`clay_bands_offset`, `surface_secondary` and the four pillar noises are named by
-no datapack file at all — the reference hardcodes them too. A test that loads the
-whole asset directory from disk will not catch this; only the server's own
-dependency walk will.
+**The assets have to reach the compiler.** The registry loader reads every
+file of each worldgen registry folder (`crates/mcrs_minecraft_worldgen/src/registries.rs`),
+so every noise and density function on disk is loaded, including the ones no
+data pack file names. The compiler then looks the stage's noises up by name:
+`clay_bands_offset`, `surface_secondary`, the badlands and iceberg noises —
+the nine `SURFACE_NOISE_NAMES` (`crates/mcrs_minecraft_worldgen_surface/src/compile.rs`)
+are named by no data pack file at all — the reference hardcodes them too — and
+a missing one is a compile error.
 
 ---
 

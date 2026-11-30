@@ -1,7 +1,7 @@
 # Structures: placement, layout, materialisation and search
 
-A specification for the structure part of `worldgen.md` and for the structure slot that
-`scattering.md` leaves open: where a structure stands, what shape it
+A specification for the structure part of `worldgen.md` and for the structure slot of
+the step loop in `scattering.md`: where a structure stands, what shape it
 takes, how the terrain bends to it, how its blocks reach a column under the
 ladder of `scattering.md` §3.2, and how a structure is found, by `/locate`,
 by an explorer map and by an eye of ender.
@@ -62,9 +62,8 @@ every stored value.
 
 **P1. A structure set is a lattice rule plus a weighted list.** The registry
 `worldgen/structure_set/<id>.json` (21 shipped files) is a list of
-`{structure, weight ≥ 1}` and a `placement` dispatched on `type`
-(structure set;
-registers `random_spread`, `concentric_rings`, `dimension_origin`). The two
+`{structure, weight ≥ 1}` and a `placement` dispatched on `type`:
+`random_spread`, `concentric_rings` or `dimension_origin`. The two
 spreading types share `salt` (required, non-negative), `frequency` (0..1,
 default 1), `frequency_reduction_method` (default `default`), `locate_offset`
 (each axis within ±16, default zero) and an optional `exclusion_zone` of
@@ -80,7 +79,10 @@ only. The origin is
 chunk `(0, 0)` unless the
 noise settings carry a non-empty `spawn_target`, in which case it is the chunk
 of the spawn-target search over the climate field, a function of the full
-seed. No shipped set uses it. Every range is a freeze check (Fe1).
+seed. No shipped set uses it, and no spawn-target search exists yet:
+`StructureIndex::new` refuses a live `dimension_origin` set in a dimension
+whose noise settings name a `spawn_target`. Every range is a freeze check
+(§11).
 
 **P2. The cell function.** For `random_spread`, with chunk coordinates `(x, z)`:
 
@@ -92,17 +94,17 @@ cell(gx, gz) = (gx·spacing + ox, gz·spacing + oz)
 starts_at(x, z) ⟺ cell(gx, gz) = (x, z)
 ```
 
-floor division rounds toward negative infinity; the seeding is
-the salted seeding over a
-`LegacyRandomSource`, the 48-bit congruential generator, never Xoroshiro; `x` is drawn before
-`z`; `linear` is one `nextInt(limit)`, `triangular` is the integer mean of two.
-Three draws and one hash per cell: the cheapest thing in this document, and
+Floor division rounds toward negative infinity; the seeding is the salted
+seeding over `LegacyRandom`, the 48-bit congruential generator, never
+Xoroshiro; `x` is drawn before `z`; `linear` is one `nextInt(limit)`,
+`triangular` is the integer mean of two. Three draws and one hash per cell:
+the cheapest thing in this document.
 
-**P3. Three gates, in this order, each a pure function of the seed.**
-the chunk test is the conjunction of the cell test, the frequency gate and
-the exclusion gate, short-circuited in that order. The frequency gate runs only
+**P3. Three gates, in this order, each a pure function of the seed.** The
+chunk test is the conjunction of the cell test, the frequency gate and the
+exclusion gate, short-circuited in that order. The frequency gate runs only
 when `frequency < 1` and has four spellings, which are data because the corpus
-uses three of them (`AbstractSpreadingStructurePlacement`):
+uses three of them:
 
 | Method | Seed | Test | Corpus user |
 | --- | --- | --- | --- |
@@ -214,7 +216,7 @@ draws are the data.** the structure type registers sixteen
 `buried_treasure`, `desert_pyramid`, `end_city`, `fortress`, `igloo`,
 `jungle_temple`, `mineshaft`, `nether_fossil`, `ocean_monument`, `ocean_ruin`,
 `ruined_portal`, `shipwreck`, `stronghold`, `swamp_hut`, `woodland_mansion` —
-are Java methods whose observable content is the sequence of draws they make
+are algorithms whose observable content is the sequence of draws they make
 and the boxes they emit. For those the prescription of F2 applies: the draw
 order is copied verbatim, because a draw moved by one changes every piece
 after it. What is *not* copied is the object graph: a piece is data (L6), a
@@ -371,18 +373,14 @@ for bit given the same seed and registries, and §13 tests it so.
 **T1. A template is an NBT file and its Rust type is that file.**
 `structure/<path>.nbt`, gzip-compressed, root keys `size`, `blocks`
 (`pos`, `state`, optional `nbt`), `palette` or `palettes` (20 files), `entities`
-(172 files), `DataVersion`.
-The type derives `Deserialize`/`Serialize` through `mcrs_minecraft_nbt`; the palette
-entries resolve to `VoxelId` at freeze. Every shipped template carries
-`DataVersion` 5011 against a world version of 5124. The reference runs the
-structure datafixer over that gap;
-the fixers registered between 5011 and 5124 that reach a template rename
-explorer-map items and strip one data component, and a scan
-of all 1511 files finds neither. So the template version is pinned at 5011 as
-a named constant and checked at load; a file at any other version is a loud
-error, as the project rule demands, and the pin moves when the corpus does.
-The Rust type is the template, not the file; nothing downstream knows
-which file it came from.
+(172 files), `DataVersion`. The type (`Template`,
+`crates/mcrs_minecraft_worldgen_feature/src/template.rs`) derives
+`Deserialize`/`Serialize` through `mcrs_minecraft_nbt`; the palette entries
+resolve to `VoxelId` at freeze. A template's `DataVersion` must equal the
+world version of `assets/minecraft/version.json`; any other version is a loud
+error at load (`decode_template`, `template_file.rs`) and at freeze, as the
+project rule demands. There is no datafixer. The Rust type is the template, not
+the file; nothing downstream knows which file it came from.
 
 **T2. Block order is part of the definition.** After load the blocks are split
 into three lists — with `nbt`; else "full" (collision shape is a full block
@@ -401,12 +399,13 @@ with `+1` terms. A piece's bounding box is the transformed box of
 rotated piece the box minimum is not the position, which is why J5 tracks both.
 Jigsaw pieces never mirror and always pivot at zero.
 
-**T4. Placement is one pass in one order with one clip.** placement: choose the palette (J4's positional draw at the piece position);
+**T4. Placement is one pass in one order with one clip.** Choose the
+palette (J4's positional draw at the piece position);
 for each block in T2 order compute its world position and **skip it before any
 processor runs** if it lies outside the placement box — unless a `capped`
 processor is in the chain, which sees the whole piece; run the
 processors in chain order until one drops the block; run every processor's
-the finalise step in chain order; then set the survivors, block entities
+finalise step in chain order; then set the survivors, block entities
 with a barrier placed first, loot seeds drawn from the *placement* random, and
 waterlogging by the liquid rules. The chain for a jigsaw piece is
 `[block_ignore(structure_block), jigsaw_replacement, …processor_list…,
@@ -484,7 +483,7 @@ beard(dx, dy, dz, yg) = |dx|,|dy|,|dz| < 12 ? −(yg + 0.5) · invsqrt((dx² + (
 K[i][j][k] = exp(−(i² + (j + 0.5)² + k²) / 16),  i, j, k ∈ [−12, 12)
 ```
 
-(`Beardifier`). `K` is 13 824 floats built once per process; the
+(`Beard`, `crates/mcrs_minecraft_worldgen/src/beard.rs`). `K` is 13 824 floats built once per process; the
 `invsqrt` is the reference's fast inverse square root, part of the strict
 profile's function. The corpus assigns `beard_thin` to villages, outposts,
 camps and fossils, `beard_box` to the ancient city, `bury` to strongholds and
@@ -504,7 +503,7 @@ stays. Because the beardifier is the outermost `add` of `final_density` in
 every shipped router (A3), a fill evaluates the graph over its volume and then
 adds A2 into the density of every block of the volume the affected box
 reaches, before the substance loop reads it — the aquifer decides on bearded
-density, as in. That is the
+density, as in the reference. That is the
 graph's value bit for bit, up to the sign of a zero density, which no block
 choice reads. A cell whose block box meets the affected box is filled block by
 block without asking its interval bound; outside the box the term is exactly
@@ -514,7 +513,10 @@ task. The shape is the precondition, so it is checked where the router is
 built: a dimension with a live structure refuses a `final_density` that names
 the beardifier anywhere but as an operand of its root `add`, and one with a
 live adapted structure refuses a root that is not `add(_, beardifier)` in
-either order. 
+either order (`refuse_misplaced_beardifier`,
+`crates/mcrs_minecraft_worldgen_generator/src/routers.rs`;
+`PlanError::BeardifierMisplaced`, `PlanError::BeardifierMissing`). The fill
+asks the index for the term of its column (`StructureIndex::beard`).
 
 **A5. Layout heights ignore the term (L3), so starts stay independent.** The
 reference passes no beardifier to the height query. Were the query bearded, a
@@ -537,17 +539,17 @@ blocks of its centre from the one column that holds the centre, the nether fossi
 encapsulates its box from every column it touches, and buried treasure and the igloo write a
 neighbour or two unclipped. Every such write lands within one column of the
 placing column, which is the radius the reference's region permits, and
-which Wn5 already routes into a delta. So `r_w = 1`, the ladder of §3.2 needs
-no fourth stage, and a write beyond the ring is the data error S4 already
+which Wn5 already routes into a delta. So `r_w = 1`, the ladder of
+`scattering.md` §3.2 needs
+no extra stage, and a write beyond the ring is the data error S4 already
 names.
 
 **M2. The read rule is Wn2, and it changes what a piece may compute.** The
 reference reads the *live* world at placement — heightmaps for the ground of a
 pyramid, blocks for a mineshaft's supports — and freezes some of what it finds
-into the piece for every later chunk ( stores
-the mean height of the columns *inside the first decorating chunk*;
- likewise; rewrites
-the box). That value depends on which chunk decorated first, which is the
+into the piece for every later chunk (a scattered piece stores the mean height
+of the columns *inside the first decorating chunk*; the shipwreck likewise;
+buried treasure rewrites the box). That value depends on which chunk decorated first, which is the
 player's route: it was never part of any reproducible world (S3, D2). Under
 Wn2 a column sees the filled window and its own writes, so two columns placing
 one piece can disagree on anything derived from *own* writes, and cannot see a
@@ -613,13 +615,15 @@ reference position — the first piece's box centre at its floor — for the
 position tests of T5; then the structure's
 after-place hook, which two structures define.
 
-**M6. Rungs.** The current ladder cuts the steps into rungs at
-`vegetal_decoration` and `top_layer_modification`
-(`crates/mcrs_minecraft_worldgen_generator/src/feature_program.rs`, `CompiledFossil`, `CompiledElement`).
-Every structure step — `underground_structures` 3, `surface_structures` 4,
-`strongholds` 5, `underground_decoration` 7 — lies in the first rung, so
-materialisation never straddles a cut and a structure's blocks are merged
-before any plant asks whether it can stand on them.
+**M6. Rungs.** The ladder cuts the steps into rungs at `underground_ores`,
+`vegetal_decoration` and `top_layer_modification` (`scattering.md` §3.2,
+`RUNG_STARTS` in `crates/mcrs_minecraft_worldgen_generator/src/feature_program.rs`).
+A structure has one step, so its materialisation never straddles a cut:
+`underground_structures` 3, `surface_structures` 4 and `strongholds` 5 lie in
+the first rung, `underground_decoration` 7 in the second. Either way a
+structure's blocks are merged before any plant of `vegetal_decoration` asks
+whether it can stand on them. The compiled pieces a run places are
+`CompiledElement` and `CompiledFossil` in the same file.
 
 **M7. Block entities are data until delivery.** Chests, spawners, jigsaw
 blocks left as `final_state`, brushable blocks: `scattering.md` gives the
@@ -630,11 +634,12 @@ entities, one typed entry per kind (witch, cat, elder guardian, drowned with
 its chicken and nautilus mounts, shulker, item frame with elytra, evoker,
 vindicator, allay, the igloo's villager and zombie villager, chest minecart),
 each with the position, rotation, UUID and equipment its spawn setup draws
-in reference order from the placement stream (St1). Delivery spawns them as
-mobs linked to their section, a tracker pairs them to players in range and
-removes them when the section unloads; nothing ticks them and nothing saves
-them. The entities of a jigsaw template (172 templates carry some) are
-frozen and counted but not placed.
+in reference order from the placement stream (St1), and a template's own
+entities (172 templates carry some) the same way
+(`crates/mcrs_minecraft_worldgen_feature_place/src/entity.rs`,
+`GeneratedEntity`). The merge carries them to the column, but delivery drops
+them (`GenerationStage::take_generated`): no generated entity reaches the world
+yet.
 
 ---
 
@@ -644,26 +649,43 @@ frozen and counted but not placed.
 
 | Value | Category | Owner | Note |
 | --- | --- | --- | --- |
-| Structure sets, structures, pools, processor lists, templates, the frozen tables | truth | the freeze build | cloned into the sub-app once, like the routers (`crates/mcrs_minecraft_vanilla_worldgen/src/routers.rs`, `DimensionRouters`, `build_dimension_routers`) |
+| Structure sets, structures, pools, processor lists, templates, the frozen tables | truth | the freeze, at plan build | `FrozenStructures`, then `DimensionStructureTables` per dimension inside its `DimensionPlan` (`crates/mcrs_minecraft_vanilla_worldgen/src/dimension_plans.rs`) |
 | Ring positions per dimension | projection of the seed | the index, at construction | P4; a few hundred kilobytes of biome sampling, once |
-| `site(C, S)` for a chunk `C` and structure `S` | projection of the seed | the index, memoised per chunk | L2; cheap; what search asks (R6) |
-| `starts_at(C)` for a chunk `C` | projection of the seed | the generation stage's staging store, by tile of 16 by 16 chunks (I2) | P2–P6 then §3–§4; expensive (a village layout), reused by fill, run and gameplay |
+| `site(C, S)` for a chunk `C` and structure `S` | projection of the seed | nobody; computed per ask | L2; cheap; what search asks (R6) |
+| `starts_at(C)` for a chunk `C` | projection of the seed | the index's start memo (I2) | P2–P6 then §3–§4; expensive (a village layout), reused by fill and run |
 | The beard term of a fill | derived, temporary | the fill task | A4; added into the fill's density, never stored |
 | `starts.<id>` and `References` in the chunk NBT | projection, written for the format | the save writer | I5 |
 | A start's `references` counter | **truth** | gameplay, the map that claims it | L6 |
 | A structure's blocks in a column | projection of the seed, until edited | the column's run | §7; `worldgen.md` §16 |
 
-**I2. Shape and owner.** One index per dimension holds the frozen tables and the ring positions, and nothing in it changes after construction. It computes and does not keep: a start (§3, §4) is a pure function of the seed and the chunk, and so is a site (L2). Starts are a product of the ladder, like the snapshots and the deltas (`scattering.md` §3.2). The generation stage (`crates/mcrs_minecraft_vanilla_worldgen/src/generation_stage.rs`, `GenerationStage`) keeps them in its staging store, one entry per tile of 16 by 16 chunks. A pool task computes a tile's starts with one view of the terrain (`StructureIndex::tile_starts`) and sends them back as a message; only the stage inserts and evicts them, so the store has one writer and needs no lock. The chunks within eight of a column (L5) form a 17 by 17 square, which always meets exactly two by two tiles: a fill or a run is ready when those four tiles are in the store, and `StructureIndex::reaching` composes them into the starts of I3, in the order M5 gives. No two tasks compute one tile at once, and a tile computed again is bit-identical (St1). Search (§9) keeps nothing either: each site is computed when it is asked. Fill and run tasks, and the consumers of I4 in the sub-app, receive the index as an owning handle (X7).
+**I2. Shape and owner.** One index per dimension
+(`StructureIndex`, `crates/mcrs_minecraft_worldgen_generator/src/structures/index.rs`)
+holds the frozen tables and the ring positions, which do not change after
+construction, and a memo of starts keyed by set and chunk. A start (§3, §4) is
+a pure function of the seed and the chunk, and so is a site (L2). Each memo
+slot is a once-cell: the first task that asks computes the start, later asks
+read it, and a start computed twice would be bit-identical (St1). The memo map
+sits behind a lock that is held only to find or insert a slot. Search (§9)
+keeps nothing: each site is computed when it is asked. Fill and run tasks
+receive the index through `FillContext` as a shared handle (X7).
+
+The index also has a tile form that is not wired in yet: `StartTile` groups
+16 by 16 chunks, `StructureIndex::tile_starts` computes a tile's starts with
+one view of the terrain, and `StructureIndex::reaching` composes the two by two
+tiles that the 17 by 17 square of L5 always meets into the starts of I3. It
+exists so the starts can move into the generation stage's staging store and be
+evicted with it (I6).
 
 **I3. The query.** *Starts reaching column `U`*: for each live set, for each
 chunk `C` within eight chunks of `U` (L5), the starts of `C` whose box
 intersects `U`'s footprint, the box already inflated by 12 where the
-structure adapts (L1). For a `random_spread` set the chunks to
-visit are the cells whose potential chunk lies in the square, which for
-`spacing ≥ 20` is a handful; for the three spacing-1 or spacing-2 sets it is
-the square itself. The reference visits the 289 chunks of radius 8 for every
-one of its four dependent statuses; the index visits the same square once per
-query, and memo hits are the norm because neighbouring columns share it.
+structure adapts (L1). `StructureIndex::starts_reaching` visits the 289
+chunks of the square, and the gates of P3 reject every chunk but the
+potential chunk of its cell before the memo is touched, which for
+`spacing ≥ 20` leaves a handful; for the three spacing-1 or spacing-2 sets it
+leaves the square itself. The reference visits the same 289 chunks for every
+one of its four dependent statuses; the index visits them once per query, and
+memo hits are the norm because neighbouring columns share starts.
 
 **I4. Consumers.** Fill (A1); the run of each step slot (M5); the spawner's
 overrides, which ask for every start whose box or whose *pieces* contain a
@@ -676,18 +698,30 @@ the same query; none writes it, except the map's claim (R5).
 
 **I5. The save.** Vanilla tools and vanilla servers reading our world expect
 `structures.starts` keyed by structure id in the start chunk and
-`structures.References` keyed by structure id in every chunk a start reaches, both as
-`mcrs_minecraft_nbt` writes the types of L6. `starts` is written for the chunks the memo
-holds; `References` is recomputed at write time by I3, because it is a
-projection and the memo answers it. On load, a stored start *primes* the memo
-for its chunk and the seed is not consulted for it; absent, the seed derives
-it. The two agree whenever the configuration hash matches (St3) — its inputs
-now include the structure registries' content hash, the template version pin
-(T1) and the ordering rules of M5 — and the hash is checked at load, so a
-world whose datapack changed is refused rather than seamed. A stored
+`structures.References` keyed by structure id in every chunk a start reaches,
+both as `mcrs_minecraft_nbt` writes the types of L6. Both are computed by I3
+when a generated column is delivered (`structures_for`,
+`crates/mcrs_minecraft_vanilla_worldgen/src/generation_stage.rs`) and stored
+with the column. A saved ocean monument without its room graph gets the graph
+rebuilt from the seed when it loads (`saved_monuments.rs`). A stored
 `references` counter is truth (L6) and never regenerated.
 
-**I6. Eviction.** The starts leave the staging store through the store's own `retain`, beside the snapshots and the deltas (Q7), and a tile evicted and computed again is bit-identical (St1). A start is needed while a column it can reach may still be filled or run. Such a column lies within eight chunks of the start's chunk (L5), and the stage fills or runs a column only within `LOADING_RINGS` plus two rings per rung of a view (`GenerationStage::evict_outside_halo`). A tile is therefore kept while one of its chunks lies within that reach plus eight of a view, so the store holds starts for the views, not for the explored area. Search outside the loaded area derives each site from the seed; once the save carries starts (I5), a chunk on disk can answer from its `starts` tag instead. Until the starts move into the store, the index's memo is not evicted and grows with the explored area.
+Not done yet: a stored start does not prime the index, so a column the seed
+generates again derives its starts from the seed; and there is no
+configuration hash (St3) to refuse a world whose data pack changed. When the
+hash exists its inputs include the structure registries' content hash, the
+template version (T1) and the ordering rules of M5.
+
+**I6. Eviction.** The start memo is not evicted and grows with the explored
+area. The intended bound: a start is needed while a column it can reach may
+still be filled or run. Such a column lies within eight chunks of the start's
+chunk (L5), and the generation stage fills or runs a column only within
+`LOADING_RINGS` plus two columns per rung of a view
+(`GenerationStage::evict_outside_halo`). Once the starts live in the staging
+store by tile (I2), a tile is kept while one of its chunks lies within that
+reach plus eight of a view, and is evicted with the snapshots and deltas
+(`scattering.md` Q7); a tile computed again is bit-identical (St1). Search
+outside the loaded area derives each site from the seed.
 
 ---
 
@@ -704,8 +738,8 @@ reseeds again — in both the top 16 bits of the seed are discarded
 before any draw. So the cell function (P2), all four frequency gates (P3), the
 selection stream (P6) and the layout random (L2) are
 functions of the low 48 bits, the *structure seed*. The climate field and the
-density column are not: `RandomState` seeds a Xoroshiro source through
-`upgradeSeedTo128bit`, a full 64-bit mix, so the biome test of L2, every height of L3 and the ring snap of P4
+density column are not: they seed a Xoroshiro source through the 128-bit
+upgrade of the whole seed, a full 64-bit mix, so the biome test of L2, every height of L3 and the ring snap of P4
 depend on the whole seed. Consequences: (a) a positional constraint on
 structures is decided at the 48-bit tier and the 2¹⁶ seeds above it are
 either all lifted or all not; (b) constraints on different sets intersect at
@@ -767,33 +801,51 @@ and resolve at freeze the way
 biome tags do; two ids are traps for a hand-written table — `cats_spawn_in`
 is plural, and the eight abandoned-camp map tags end in the biome, not in
 `_maps`. Every reader receives the `locate`
-position of P1, never a piece position, and a map is drawn from it.
+position of P1, never a piece position, and a map is drawn from it. Only
+`/locate` uses the walk today (`StructureIndex::locate`;
+`crates/mcrs_minecraft_worldgen_structure/src/locate.rs`;
+`crates/mcrs_minecraft_command_vanilla/src/locate.rs`); explorer maps, eyes
+of ender and dolphins are not implemented.
 
 **R6. Cost, and what is memoised.** Per cell: one 48-bit seed, two or three
-steps of the generator, one memo probe. Per site: one climate sample and, for
-a projected structure, one density strip (L3). A `/locate` at radius 100 is at
-most `201²` cells per placement, of which the memo answers every cell already
-asked by fill; a stronghold locate is 128 entries. The reference pays a chunk
-allocation and a layout run per candidate past its memo. The site
-level of the memo is what search writes (I2); it is bounded with the memo
-(I6) and a dropped site is recomputed bit-identical. Search never allocates a
-column, a window or a template block list, and never blocks a fill: the index
-is shared by handle and its slots are once-cells.
+steps of the generator. Per site: one climate sample and, for a projected
+structure, one density strip (L3). A `/locate` at radius 100 is at most `201²`
+cells per placement; a stronghold locate is 128 entries. The reference pays a
+chunk allocation and a layout run per candidate past its memo. Search writes
+nothing: sites are not memoised, and a recomputed site is bit-identical.
+Search never allocates a column, a window or a template block list, and never
+blocks a fill: the index is shared by handle and its start slots are
+once-cells.
 
 ---
 
 ## 11. Assets and freeze
 
-Fe1 and Fe2 of `scattering.md` apply unchanged. Four registries and one
-binary asset join the worldgen macro:
-`structure_set` (nested: names structures and, through an exclusion zone,
-other sets), `structure` (nested: names pools, a `placed_feature` through a
-feature element is reachable only through a pool), `template_pool` (nested:
-elements name templates, processor lists, placed features, and pools name
-their fallback and each other), `processor_list`, and `structure/<path>.nbt`
-through a loader that gunzips and checks the pin of T1.
+Fe1 and Fe2 of `scattering.md` apply unchanged. Four registries are declared
+beside the feature registries (`crates/mcrs_minecraft_worldgen/src/registries.rs`):
+`structure_set` (names structures and, through an exclusion zone, other sets),
+`structure` (names pools; a `placed_feature` through a feature element is
+reachable only through a pool), `template_pool` (elements name templates,
+processor lists and placed features, and pools name their fallback and each
+other) and `processor_list`.
 
-The freeze resolves and checks, naming the asset on failure:
+**Cyclic references are ids, joined at freeze.** These registries refer to
+each other in cycles, so a reference between them is an id, never an asset
+handle. The registry loader reads every file of each folder, and each id is
+resolved once at freeze. The one binary asset, `structure/<path>.nbt`, is a
+Bevy asset (`TemplateAsset`,
+`crates/mcrs_minecraft_vanilla_worldgen/src/template_asset.rs`) that gunzips
+and checks the version of T1. Templates are requested on entering
+`AppState::LoadingDataPack` (`worldgen_registries_plugin.rs`): every file under
+`minecraft/structure`, found by a recursive directory listing, plus every
+template a pool or a hardcoded type names in any pack layer
+(`named_templates`, `crates/mcrs_minecraft_worldgen_generator/src/template_names.rs`).
+A template has no asset dependencies. The cost of the scheme is that listing,
+and that a reference to a missing file surfaces at freeze rather than at load.
+
+The freeze runs inside `WorldTables::build` when the dimension plans are built
+(`freeze_structures`, `crates/mcrs_minecraft_worldgen_generator/src/world_tables.rs`).
+It resolves and checks, naming the asset on failure:
 
 - every id every set, structure, pool and element names;
 - every codec range of P1, J1, T5; `spacing > separation`; the jigsaw
@@ -804,7 +856,8 @@ The freeze resolves and checks, naming the asset on failure:
 - the per-structure `(step, index)` of M5, from the sorted structure ids;
 - for each hardcoded type, that a generator exists in this build, as a census
   pinned by name, the way feature types with no generator are
-  (`generate/tests/corpus_generators.rs`); every one of the fifteen has one
+  (`crates/mcrs_minecraft_worldgen_generator/src/tests/corpus_generators.rs`);
+  every one of the fifteen has one
   and the census is pinned empty, so a type that loses its generator is a
   test failure, not a silent empty start;
 - the "site implies a piece" table of R4 for the hardcoded types;
@@ -812,17 +865,19 @@ The freeze resolves and checks, naming the asset on failure:
 
 The pools' expanded lists (J1), the per-pool maximum height the expansion
 hack reads, and the template manifest of
-T6 are frozen tables; the biome holder sets of P5 and the `has_structure/*`
-tags resolve to biome masks the way `BiomeMask` already does.
+T6 are frozen tables (`FrozenStructures`,
+`crates/mcrs_minecraft_worldgen_structure/src/frozen.rs`); the biome holder
+sets of P5 and the `has_structure/*` tags resolve to biome masks the way
+`BiomeMask` does.
 
 ---
 
 ## 13. Verification
 
 Bit for bit against the reference, where the reference computes without a
-world, each fixture carrying
-`WORLD_VERSION` 5124, and a template-version pin of 5011 that fails on
-mismatch (R5 of `worldgen.md`):
+world, each fixture carrying the world version of
+`assets/minecraft/version.json` and failing on a mismatch (R5 of
+`worldgen.md`):
 
 - the cell function and the three gates, per shipped set, over a grid of
   cells around the origin and far from it, negative coordinates included;
@@ -857,10 +912,11 @@ Structurally: every shipped `structure_set`, `structure`, `template_pool` and
 templates round-trips to equal NBT; every id resolves at freeze; the census of
 §11.
 
-The ladder: `generate/tests/ladder.rs` runs one structure per region — a
-village, an outpost and every hardcoded type in its own biome — and the
-oracle of `scattering.md` §3.6 against the parallel scheduler through every
-unobservable order (S5).
+The ladder: `assert_region_agrees`
+(`crates/mcrs_minecraft_vanilla_worldgen/src/generation_tests.rs`) runs one
+structure per region — a village, an outpost and every hardcoded type in its
+own biome — and the oracle of `scattering.md` §3.6 against the parallel stage
+through every unobservable order (S5).
 
 Decorated parity with a reference world is not attainable (`worldgen.md`
 §15), and this document adds nothing that makes it so; what it adds is that

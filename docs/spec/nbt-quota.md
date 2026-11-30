@@ -323,8 +323,7 @@ on the Minecraft Wiki. The String (n) form is that of `login.md`, section 0.1. T
 
 ## 7. Unresolved
 
-Each entry has a default. The default applies until the owner decides. An entry is not an open
-question for an implementer.
+Each entry has a default. The default applies until the entry is resolved.
 
 1. **The defaults** (NBQ-CFG-001). Default: a byte limit of `33554432` and a tag limit of `262144`.
    With these values, the tag limit refuses most hostile NBT that fits in one packet. The byte
@@ -342,7 +341,7 @@ question for an implementer.
    array multiplies with the others. In this version, each such element takes at least one byte
    of the packet, and an inflated packet has at most 8 388 608 bytes. The serverbound
    `container_click` packet carries hashed stacks with no components (`item-stack.md`,
-   STK-HSH-001), so only `set_creative_mode_slot` carries a full stack. A later issue can add the
+   STK-HSH-001), so only `set_creative_mode_slot` carries a full stack. A later change can add the
    limit when a packet carries many full stacks.
 5. **Follow-up limits on single components.** Default: none in this document. These belong to the
    documents of their values: a limit on each array of a component, the depth of the hidden effect
@@ -355,7 +354,7 @@ question for an implementer.
      then read it again. At each level of depth, the reader can skip the same bytes again. The
      work is then the depth times the size.
 
-   A later issue can bound the time. This document does not state the fix.
+   A later change can bound the time. This document does not state the fix.
 
 ## 8. Test vectors
 

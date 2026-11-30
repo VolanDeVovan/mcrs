@@ -5,8 +5,13 @@ is as a mathematical object, which invariants the block implementation is oblige
 to hold, how the order of computation follows from those invariants, and how a
 heightmap relates to sky light.
 
-The document deliberately does not describe the structure of Minecraft's classes.
-The map types and the block tests are in `docs/spec/heightmap.md`, HM-001 and HM-002.
+The map types and the block tests are in `docs/spec/heightmap.md`, HM-001 and
+HM-002. The block maps are built and maintained by `mcrs_minecraft_heightmap`
+(`build_column_heightmaps`, `build_dense_heightmaps`, `apply_write`); a live
+world keeps them current through `update_column_heightmaps`
+(`crates/mcrs_minecraft_engine_columns/src/heightmap.rs`). The sky light source
+map of §6 is the light engine's `SkyFloor`
+(`crates/mcrs_minecraft_light_engine/src/world.rs`).
 
 Terminology follows `worldgen.md` §2: a **strip** is the 1 × 1 × H run of blocks,
 a **column** is 16 × 16 × H, a **section** is 16 × 16 × 16. Vanilla's word *chunk*
@@ -193,21 +198,23 @@ not an optimisation. Which maps to persist to disk and which to send to the
 client should be decided independently of which maps are maintained in memory
 and from what moment.
 
-**Two generations of one map are not the same data.** The terrain pair is maintained by
-the fill, the surface stage and the carvers, and is frozen when the terrain step ends. The
-four final maps are primed after carving and updated on every decoration write. So the terrain
-`SURFACE` at decoration time is the column as the carvers left it, and the final `SURFACE` is
-the same column plus the objects placed so far. Many placements read the terrain pair
-(`scattering.md` §2). The predicates are identical; the blocks they were computed over are not.
-The rule here is therefore: the terrain `SURFACE` and `SOLID` maps are a second **generation**
-of the same two maps, built by one descent after the carvers and before any decoration write,
-held only while the column's window is being decorated, and never persisted. One descent
-recovers them, and nothing after decoration reads them (`scattering.md` Wn3, D3).
+**Two generations of one map are not the same data.** The terrain pair is built once
+the column is filled, surfaced and carved, and is frozen from then on. The four final maps
+are built from the same blocks at the same moment and updated on every decoration write. So
+the terrain `SURFACE` at decoration time is the column as the fill left it, and the final
+`SURFACE` is the same column plus the objects placed so far. Many placements read the terrain
+pair (`scattering.md` §2). The predicates are identical; the blocks they were computed over
+are not. The rule here is therefore: the terrain `SURFACE` and `SOLID` maps are a second
+**generation** of the same two maps, built by one descent after carving and before any
+decoration write (`build_terrain_heightmaps`,
+`crates/mcrs_minecraft_worldgen_generator/src/stages.rs`), held only while the column climbs
+the generation ladder, and never persisted. Nothing after decoration reads them
+(`scattering.md` Wn3).
 
-A reasonable choice: hold `H_SURFACE` from the first block write, take the
-terrain generation of `SURFACE` and `SOLID` once carving completes, add the
-four final maps at the same moment, keep them live through decoration, and
-persist and send according to what consumers actually need.
+The fill keeps `H_SURFACE` from the first block write (the non-air tops the surface
+descent needs, `surface.md` §10); both generations are built once carving completes; the
+final four stay live through decoration and are persisted and sent according to what
+consumers need.
 
 ---
 
@@ -426,7 +433,10 @@ ones that are not.
   live through decoration, and placements read both. Here the pair is
   kept as a second generation of `SURFACE` and `SOLID` that lives only during
   decoration and is never stored (§4, "On separating maps by lifetime");
-  as persisted and sent data there are four maps, not six.
+  as persisted and sent data there are four maps, not six. It is built after
+  carving, because carving runs inside the surface descent (`surface.md` §1),
+  so where a carver opened the top of a strip a placement that reads the
+  terrain pair sees a lower height than in the reference.
 - The reference builds all four final maps with a full pass from the column
   ceiling, using neither the already-built maps as bounds nor a per-strip start.
 - The reference scans light sources from the top of the column's highest non-empty

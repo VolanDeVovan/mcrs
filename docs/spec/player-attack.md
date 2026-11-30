@@ -373,7 +373,7 @@ Provenance: `source_suggested`. Kind: client agreement. Confidence: medium.
 the velocity of that player (`entity-physics.md`, PHY-SRV-004). After a full hit, it sends the new
 velocity to the target player in `set_entity_motion` (play 103), as an external impulse
 (PHY-SRV-007). The packet carries the default knockback and the extra knockback together. Then
-the server sets its copy back to the velocity before the hit. Issue #93 states how
+the server sets its copy back to the velocity before the hit. `docs/lag-compensation.md` states how
 the server brackets the packet and learns that the client applied it.
 
 The server sends that packet when it handles the attack packet, in the packet phase (ATK-ORD-002).
@@ -704,13 +704,13 @@ Provenance: `source_suggested`. Kind: semantic. Confidence: high.
 ## 10. The edition parameters
 
 **ATK-EDN-001** These values differ between the editions. The rules of this document state the
-Java values. One game world has one value for each parameter (issue #669).
+Java values. One game world has one value for each parameter.
 
 | Parameter | Java | Bedrock | Rule |
 |-----------|------|---------|------|
 | attack strength | ATK-STR-001 | no attack counter: `s` is always 1 | ATK-STR-001, ATK-DMG-002 |
 | sweep attack | ATK-SWP-001 | no sweep attack | ATK-SWP-001 |
-| the form of the knockback that the client applies | `set_entity_motion` | the edge sends the motion in the form that the Bedrock client applies (issue #655) | ATK-KB-004 |
+| the form of the knockback that the client applies | `set_entity_motion` | the edge sends the motion in the form that the Bedrock client applies | ATK-KB-004 |
 
 The velocity that the server computes is the same for each edition. Only the edge of an edition
 changes how the client receives it.
@@ -721,15 +721,15 @@ Provenance: `documentation`. Kind: semantic. Confidence: low.
 
 | Subject | Where it is stated, or the reason | Hook |
 |---------|-----------------------------------|------|
-| weapons and the attribute modifiers of items; the item components `damage_type`, `minimum_attack_charge`, `piercing_weapon`, `attack_range` and `weapon`; the mace, the spear and the riptide of a trident | issue #121 | ATK-PKT-003 step 4, ATK-DMG-001, ATK-DMG-002 |
+| weapons and the attribute modifiers of items; the item components `damage_type`, `minimum_attack_charge`, `piercing_weapon`, `attack_range` and `weapon`; the mace, the spear and the riptide of a trident | a later document | ATK-PKT-003 step 4, ATK-DMG-001, ATK-DMG-002 |
 | enchantments: the bonus of the amount, the bonus of the knockback, the post-attack effects and the action 2 of `animate` | a later document | ATK-DMG-002, ATK-KB-002, ATK-NET-002 |
-| the wear of the weapon | issue #118 | ATK-DMG-004 |
-| armour | issue #122 | `entity-damage.md`, DMG-RED-001 |
-| effects: `blindness`, `strength`, `weakness`, and the effects that act on a hit | issues #107 and #113 | ATK-DMG-003, ATK-DMG-002 |
-| shields and the component `blocks_attacks` | issue #121 | `entity-damage.md`, DMG-HIT-005 |
-| projectiles, and the deflection of a projectile of `#minecraft:redirectable_projectile` by an attack | issue #111, `projectiles.md` | ATK-PKT-004 |
+| the wear of the weapon | a later document | ATK-DMG-004 |
+| armour | a later document | `entity-damage.md`, DMG-RED-001 |
+| effects: `blindness`, `strength`, `weakness`, and the effects that act on a hit | a later document | ATK-DMG-003, ATK-DMG-002 |
+| shields and the component `blocks_attacks` | a later document | `entity-damage.md`, DMG-HIT-005 |
+| projectiles, and the deflection of a projectile of `#minecraft:redirectable_projectile` by an attack | `projectiles.md` | ATK-PKT-004 |
 | the reach check | `reach.md` | ATK-PKT-003 step 3, ATK-TGT-006 |
-| the delivery of a velocity to a player | issue #93 | ATK-KB-004 |
+| the delivery of a velocity to a player | `docs/lag-compensation.md` | ATK-KB-004 |
 | the entity types with an own attack procedure | a later document | ATK-TGT-003 |
 | teams and the ally relation of teams | a hook, as in `mob-combat-goals.md` | ATK-TGT-004, ATK-SWP-002 |
 | statistics, scoreboard criteria and advancement triggers of an attack and a kill | no document | ATK-CRD-002 |
@@ -743,8 +743,7 @@ Provenance: `documentation`. Kind: semantic. Confidence: low.
 - **Reference:** an entity in the dying state keeps its box and stays a target. The hit is
   rejected. The attacker hears `entity.player.attack.nodamage`. An entity behind the dying entity
   gets no hit.
-- **Reason:** a player expects the attack to reach the entity behind a corpse. The owner decided
-  this on issue #106.
+- **Reason:** a player expects the attack to reach the entity behind a corpse.
 - **Visible to the client:** yes. With the default, the entity behind the dying entity takes the
   hit.
 - **Bug reference:** MC-1246.
@@ -785,7 +784,7 @@ Provenance: `documentation`. Kind: semantic. Confidence: low.
     example, a command that reads the health reads the health from before these hits.
 - **Reason:** an apply for each packet needs a packet phase that is one serial loop over the
   packets, with the hit pipeline after each packet. That loop waits for the rework of the command
-  and packet phase (issues #1099 and #1101).
+  and packet phase.
 - **Visible to the client:** yes, only when two packets of one tick depend on each other. Example:
   two players hit one mob in one tick, and the first hit kills it. In mcrs, the handler of the
   second packet still sees a live target. It resets the attack counter of the second player and
@@ -919,8 +918,7 @@ velocity and its cooldown.
 - **U2.** The Bedrock values of ATK-EDN-001 come from the public documentation of the game. No
   Bedrock artefact confirms them. The conditions of a critical attack in the Bedrock edition are
   not known, for example whether a sprint attack can be critical.
-- **U3.** The names of the game rules for the edition parameters of ATK-EDN-001 are not decided
-  (issue #669).
+- **U3.** The names of the game rules for the edition parameters of ATK-EDN-001 are not decided.
 - **U4.** The vertical form of the Bedrock knockback (MCPE-159055) is not stated. The Bedrock edge
   needs it for ATK-EDN-001.
 - **U5.** No experiment confirms these rules yet. Each needs an input that the experiment tools do

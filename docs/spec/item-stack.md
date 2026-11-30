@@ -2844,7 +2844,7 @@ write. Deviation D14 records the reference behaviour.
 ## 10. Unresolved
 
 - **Q1**: STK-SAV-006. Which callers keep a stack whose patch has a bad key, and which drop the
-  stack? The owner decides if this project copies the reference for each caller.
+  stack? It is open whether this project copies the reference for each caller.
 - **Q2**: STK-DMG-006. A stack with a count larger than 1 that breaks keeps a damage value equal
   to the maximum damage. Strict validation prevents such a stack, but the saved reader does not.
   Does this project copy the reference, or does the remainder get the damage value 0?

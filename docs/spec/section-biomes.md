@@ -286,7 +286,7 @@ client agreement on the client. Confidence: medium.
   generation order, the stored biome of a few blocks differs from the game for the same seed. With
   another lookup order, a reader with no held chunk can take another biome than the game at a few
   positions.
-- **Decision:** #1053.
+- **Reason:** the observer above depends on the accident.
 - **Bug reference:** none.
 
 ### Corner entry of the palette
@@ -301,7 +301,7 @@ client agreement on the client. Confidence: medium.
 - **Limit:** the game keeps the entry only in a continuous run. The save removes the entry, so a
   neighbour chunk that a load restores has no such entry. The result then depends on whether the
   neighbour was unloaded before `minecraft:features`. mcrs copies the same behaviour.
-- **Decision:** #1053.
+- **Reason:** the observer above depends on the accident.
 - **Bug reference:** none.
 
 ## 5. Intentional deviations

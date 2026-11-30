@@ -1,5 +1,5 @@
 # Experiment E6 of docs/spec/text-component.md, section 8.7: how chat shows the style, the legacy codes and the object contents.
-# Source: screenshots of the window of the vanilla client. The images are e6-style.png, e6-style-2.png, e6-codes-1.png, e6-codes-2.png and e6-objects.png.
+# Source: screenshots of the window of the vanilla client. The images are not kept in the repository; each section below names the image it came from.
 # The player is the offline test player Recorder. The vanilla client of the project version joined the vanilla server
 # on 127.0.0.1. The server ran in offline mode. The console of the server gave each command.
 # A marker line "[Server] @@vis-..." precedes the cases of each image. The cases follow the rows of the image from top to bottom.

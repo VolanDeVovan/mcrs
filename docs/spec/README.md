@@ -1,205 +1,315 @@
 # Specifications
 
-Each document in this directory states the behaviour of one domain. Write these
-documents in English, according to the rules of ASD-STE100 Simplified Technical English. The ASD-STE100 specification is free on request from
-[asd-ste100.org](https://www.asd-ste100.org).
+Each document in this directory states the behaviour of one domain: what a player, the vanilla
+client, a data pack, a save file or a library user can observe. A specification pins down
+behaviour where the data pack and the public documentation leave a question open. It is not a
+gate before code, and it does not describe our code.
 
-This file lists the rules that apply here and how this project adapts them.
+The game's code may be read as a reference for data and behaviour. A specification states the
+behaviour in its own words; it never copies the structure of the game's code, and code is never
+ported from it.
 
-## Words
+## Structure of a specification
 
-- Use one word for one concept. When a document uses a term, use that term every
-  time. Do not use a synonym to make the text less repetitive.
-- You can use technical names freely. A technical name is one of these:
-  - a term that the document defines in its Terms section;
-  - a data or protocol name that the document allows;
-  - the text of a code span.
-- Define each term of the domain one time, in the Terms section.
-- Do not put more than three nouns in a row. Use a preposition or a code span to
-  break a longer noun cluster.
-- Use a verb to show an action. Write "the server validates the pack", not "the
-  server does a validation of the pack".
-- In a rule, write a requirement with "must" or "must not". Write a permission or
-  a possibility with "can". Do not use "shall", "should" or "may".
+1. **Title and scope.** One paragraph: what the document covers and what it leaves out.
+2. **Conventions** (section 0):
+   - **Terms**: each term of the domain, defined once. Use that term every time after.
+   - **Provenance and confidence**: the labels that the document uses (see below).
+   - **Artefacts cited**: the reports, data pack files and fixtures that rules cite by path.
+   - **ID prefixes**: the rule-id prefixes of the document and what each one covers.
+3. **Rules**, grouped by topic. Each rule has an id, a statement and a provenance line.
+4. **Intentional deviations** and **Known vanilla quirks**, when the document has any.
+5. **Experiments**, when a rule depends on one.
+6. **Unresolved**: the open points. An open point goes here and nowhere else.
 
-## Verbs
+### Rule ids
 
-- Use the simple present tense for a rule: "The server sends the packet."
-- Use the imperative for a step of an experiment or a conformance test: "Add the
-  file to the pack."
-- Use only the simple tenses: present, past and future.
-- Use the active voice. Use the passive voice only when the agent is not known or
-  is not important.
-- Do not use the -ing form of a verb, except in a technical name. Write "the
-  entries that remain", not "the remaining entries".
+A rule id is `PREFIX-AREA-NNN`, for example `REG-PACK-003` or `CMD-TP-012`. The prefix names the
+domain, the area names a group of rules in the document, and `NNN` is a three-digit number. An id
+is never reused for a different rule. Code and tests can cite a rule by its id.
 
-## Sentences and paragraphs
+A rule is written as a heading (`### REG-PACK-003: Entry override`) or as a bold id at the start of
+a paragraph (`**CON-GATE-001** (...)`). The line after the statement is:
 
-- Each sentence has one topic.
-- A procedural sentence has a maximum of 20 words. A descriptive sentence has a
-  maximum of 25 words.
-- Write one instruction in each step. Put two actions in one step only when they
-  occur at the same time.
-- A paragraph has one topic and a maximum of six sentences.
-- Do not omit words to make a sentence shorter. Keep the articles, "that" and the
-  verb.
-- Use a vertical list for a condition with more than two parts and for a sequence
-  of steps.
-- When you count words, a code span, a number with its unit and a rule id each
-  count as one word.
+```
+Provenance: source_suggested. Kind: semantic. Confidence: medium.
+```
 
-## A rule needs an observer
+### Provenance labels
 
-A specification is not a description of the reference. A behaviour has no rule until a
-specification states it. Write a rule only when one of these observers can see a difference:
+- `black_box_confirmed`: an artefact that the game produced shows the behaviour. The rule cites
+  the artefact by path.
+- `source_suggested_black_box_confirmed`: taken from the reference, and an artefact cited by path
+  agrees with it.
+- `source_suggested`: taken from the reference, with no artefact yet. Confidence is at most medium.
+  An experiment that would confirm it is attached when one is practical.
+- `documentation`: player-facing behaviour from public documentation.
+- `design`: an mcrs choice, where the documentation and the reference state nothing, or where
+  mcrs selects a different behaviour. The rule states the reason. A rule taken from a third-party
+  implementation (a proxy, an anticheat) is `design`.
+- `unresolved`: not decided. It refers to the section "Unresolved".
+
+Confidence is `high`, `medium` or `low`.
+
+### Kinds
+
+- **Wire**: bytes, ids and codecs that the vanilla client decodes. Exact. A choice inside the
+  format that the client accepts either way (for example the order of node numbers) is not wire.
+- **Client agreement**: the vanilla client computes the same result from the data that the
+  server sends, for example the parse of a command line. The server must agree with the client
+  on the input that a player types in normal use.
+- **Semantic**: the meaning of the behaviour: the result in the world or the message that a player
+  receives. Not the order of internal operations, the class of an internal error or a log line.
+- **Layout**: a position, a size or a colour of the client GUI, in GUI units and ARGB values.
+- **Deviation**: mcrs differs from the reference on purpose, because the reference has a defect
+  or an accident there. The default kind for an accident of the reference.
+- **Quirk**: mcrs reproduces an accident of the reference because an observer depends on it: the
+  vanilla client predicts the result and a different one gives the player a visible error, or a
+  data pack or a save file depends on it.
+- **Unspecified**: an implementation selects the behaviour, and a parity test must not compare it.
+  The rule states a bound, for example "at least once in 40 ticks".
+
+Inside a grammar that the vanilla client parses, a deviation can make the server stricter than the
+client, never more lenient, and never give a different meaning to input that both accept.
+
+An entry in "Intentional deviations" has: **Rule** (the id), **Reference** (what the reference
+does), **Reason**, **Visible to the client** (yes or no, and what the player sees), **Bug
+reference** (`MC-12345` or `none`) and **Test** (what a differential test does on this difference).
+
+An entry in "Known vanilla quirks" has: **Rule**, **Observer** (who depends on the accident, and
+what breaks without it), **Reason** (why it is kept) and **Bug reference**.
+
+## What gets a rule
+
+Write a rule only when one of these observers can see a difference:
 
 - the vanilla client: the bytes on the wire, or a result that the client predicts;
 - a player in normal play: a result in the world, in the GUI or in a message;
 - a data pack or a save file: a field, a default value or an error;
 - a user of the library: a public message or a plugin point.
 
-The text of the rule states what that observer sees. Do not write a rule for these:
+Do not write a rule for the order of internal operations that no observer sees, for the method of
+a computation when each method gives the same result, for a defect of the reference that a player
+does not meet in normal play, or for each separate input that a vanilla client never sends (write
+one rule for the class).
 
-- the order of internal operations that no observer sees;
-- the method of a computation, when each method gives the same result to the observer;
-- a defect of the reference that a player does not meet in normal play, unless the owner keeps
-  it as a rule of the kind quirk;
-- each separate input that a vanilla client does not send. Write one rule for the class of such
-  input.
+A specification does not hold captured output, run logs, status records, issue rows, history or a
+version header (the version is in `assets/minecraft/version.json`). Raw output goes to a test
+fixture and the rule cites it by path.
 
-Clients, data packs and save files depend on some accidents of the reference. Only the owner
-decides to keep such an accident. The rule then has the kind quirk (section "Semantics, not accidents").
+## Requirements that each specification inherits
 
-## Questions before the reference
+A specification does not repeat these. A rule that differs from one of them states why.
 
-1. Write the behaviour that a player expects. Use the public documentation, the data pack and
-   the artefacts of the game.
-2. List the questions that these sources do not answer.
-3. Read the reference only to answer a question of the list.
-
-A fact of the reference that answers no question of the list does not go into the specification.
-
-A new specification states the behaviour that one implementation issue needs. The next issue
-extends it.
+- **Atomic file write**: a reader sees the old file or the new file, never a part of one (write
+  to a temporary file in the same directory, then rename).
+- **Failed write**: the operation reports the error to its caller or to the user, does not
+  continue as if the write succeeded, and leaves the old file as it was.
+- **Name case**: each rule that compares names states whether the comparison ignores case. A
+  comparison of player names ignores ASCII case.
+- **Configuration**: a behaviour is configured through the plugin that adds it, never from an
+  environment variable or a file in the working directory.
 
 ## Experiments
 
-An experiment is a short description of a run against the game. It is the provenance of a rule. Write
-the steps in the imperative and the observed result in the present tense. Raw output goes to
-a test fixture, never into the specification.
+An experiment is a short description of a run against the game, and it is the provenance of a
+rule. Write the steps in the imperative and the observed result in the present tense. Raw output
+goes to a test fixture, never into the specification.
 
 These tools run an experiment against the game:
 
 - `tools/vanilla-oracle` calls the game with no server and writes its output as a fixture.
+- `tools/vanilla-server` starts the vanilla server for a script.
 - `tools/mcrs_minecraft_client_recorder` records a vanilla client that the input agent of
   `tools/vanilla-client` plays.
-- `tools/vanilla-server` starts the vanilla server for a script.
+- `tools/mcrs_minecraft_probe` runs a scenario of scripted clients against a server and writes
+  what each client observes.
 
-## Unresolved
+## Style
 
-A point that is not decided goes into the section "Unresolved" of the document. The label
-`unresolved` refers to that section. Do not list an open item in another section.
-A specification is ready when "Unresolved" is empty and no rule carries `source_suggested`.
+Write plain, precise English, loosely after ASD-STE100 Simplified Technical English:
 
-## Forbidden in a specification
+- One term for one concept; define it in Terms and do not use synonyms.
+- "must" and "must not" for a requirement, "can" for a permission; not "shall", "should" or "may".
+- Simple present tense and active voice for a rule; the imperative for a step of an experiment.
+- One topic per sentence, short sentences, a vertical list for a condition with more than two parts.
 
-- A captured result, transcript or run log.
-- An experiment that has not run.
-- A "Milestone" field.
-- Text about our code: a crate, a type or a file name, an implementation plan, a hook,
-  parallelism, cost, "this server" or a plan for a parity test.
-- A status record, an issue row or a history.
-- A snapshot or protocol header row. The version is in `assets/minecraft/version.json`.
+Tables, code blocks, JSON and NBT examples, and text quoted from the game keep their own form.
 
-## Semantics, not accidents
+## Index
 
-The reference implementation and its libraries have defects. A specification states the
-behaviour that a player expects. It does not copy an accident of the reference code, because the
-next version can change that accident. Each rule is of one of these kinds:
+One line per specification: file, what it covers, rule-id prefix.
 
-- **Wire**: bytes, ids and codecs that the vanilla client decodes. The rule is exact. A choice
-  that the server makes inside the format, for example the order of node numbers, is not wire
-  if the client accepts each valid choice.
-- **Client agreement**: the vanilla client computes the same result from the data that the
-  server sends, for example the parse of a command line. The server must agree with the client
-  on the input that a player types in normal use.
-- **Semantic**: the meaning of the behaviour, for example the result in the world or the
-  message that a player receives. The rule does not state the order of internal operations,
-  the class of an internal error or the text of a log line.
-- **Layout**: a position, a size or a colour of the client GUI, in GUI units and ARGB values.
-  A screenshot at a known GUI scale tests the rule.
-- **Deviation**: mcrs differs from the reference on purpose. The rule states the expected
-  behaviour, and the reference has a defect or an accident there. The section "Intentional
-  deviations" of the document records the reference behaviour and the reason.
-- **Quirk**: mcrs reproduces an accident of the reference, because an observer depends on it. The
-  section "Known vanilla quirks" of the document records the observer.
-- **Unspecified**: an implementation selects the behaviour. A parity test must not compare it.
+### Protocol and network
 
-The kinds wire, client agreement, semantic and layout state the expected behaviour, and the
-reference agrees with them.
+- [compression.md](compression.md): packet framing and compression. `FRAME`
+- [connection-limits.md](connection-limits.md): player cap, connections per address, rate limits. `LIM`
+- [login.md](login.md): handshake and the login sequence. `LOGIN`
+- [nbt-quota.md](nbt-quota.md): NBT size and depth budget per packet. `NBQ`
+- [proxy-forwarding.md](proxy-forwarding.md): Velocity modern forwarding. `FWD`
+- [proxy-protocol.md](proxy-protocol.md): HAProxy PROXY protocol v1 and v2. `PXP`
+- [status.md](status.md): server list ping. `STATUS`
 
-Deviation is the default kind for an accident of the reference. A rule has the kind quirk only
-when one of these conditions is true:
+### Bedrock
 
-- The vanilla client computes or predicts the same result, and a different result from the
-  server gives the player a visible error, for example a setback.
-- A data pack or a save file depends on the result.
+- [bedrock-wire.md](bedrock-wire.md): varints, little-endian primitives, packet header. `BEW`
+- [bedrock-batch.md](bedrock-batch.md): batch framing and compression. `BEB`
+- [bedrock-handshake.md](bedrock-handshake.md): login, network settings, resource pack handshake. `BEH`
+- [bedrock-game-packets.md](bedrock-game-packets.md): start game, text, movement, input, chunks. `BEG`
 
-Only the owner decides that a rule has the kind quirk. The entry of the quirk cites the issue of
-that decision.
+### World and data
 
-When the exact order or tick of a result has no meaning for a player, the rule has the kind
-unspecified. The rule then states a bound, for example "at least once in 40 ticks".
+- [registry.md](registry.md): data pack registries, packs, tags, registry sync. `REG`
+- [registry-fields.md](registry-fields.md): field schema of each registry entry. `REG-FLD`
+- [snbt.md](snbt.md): SNBT read and write. `SNBT`
+- [text-component.md](text-component.md): text components in JSON and NBT, and their display. `TXT`
+- [numeric.md](numeric.md): bit-exact math (sine table, atan). `NUM`
+- [heightmap.md](heightmap.md): heightmaps. `HM`
+- [section-biomes.md](section-biomes.md): biomes in chunk sections. `BIO`
+- [environment-attributes.md](environment-attributes.md): environment attributes and timelines. `ENVA`
+- [persistence.md](persistence.md): world save files: level, players, lock. `SAVE`
 
-A new or revised rule states its kind on its provenance line, for example
-`Provenance: source_suggested. Kind: semantic. Confidence: medium.` An older rule keeps
-its kind until a change touches the rule.
+### Blocks
 
-A deviation inside a grammar that the vanilla client parses can make the server stricter than
-the client. The server can reject such input with a syntax error. The server must not accept
-input that the client rejects. The server must not give a different meaning to input that both
-accept.
+- [block-breaking.md](block-breaking.md): breaking blocks on the server, creative and survival. `BRK`
+- [block-placing.md](block-placing.md): placing blocks from items. `PLC`
+- [block-support.md](block-support.md): support rules of torches, plants, carpets and others. `SUP`
+- [block-connections.md](block-connections.md): fence, pane, bars, wall and gate connections. `CON`
+- [block-simulation.md](block-simulation.md): neighbour and shape updates, scheduled and random ticks, block events, fire. `SIM`
+- [block-drops.md](block-drops.md): block experience, explosion drops, drop counts. `BDR`
+- [block-entity-sync.md](block-entity-sync.md): block entity data packets. `BES`
+- [falling-block.md](falling-block.md): falling blocks. `FBK`
 
-An entry in "Intentional deviations" has these parts:
+### Items and inventory
 
-- **Rule**: the id of the rule that states the expected behaviour.
-- **Reference**: the behaviour of the reference implementation.
-- **Reason**: why mcrs differs from the reference.
-- **Visible to the client**: yes or no, and what the player sees.
-- **Bug reference**: the id of the bug report of the game, for example `MC-12345`, or `none`.
-- **Test**: what a differential test does when it finds this difference.
+- [item-stack.md](item-stack.md): item stack forms, components and codecs. `STK`
+- [item-entity.md](item-entity.md): item entities: spawn, merge, pickup. `IEN`
+- [inventory.md](inventory.md): player inventory, menus and sync. `INV`
+- [inventory-transactions.md](inventory-transactions.md): atomic inventory transactions, click limits. `ITX`
+- [client-inventory.md](client-inventory.md): inventory clicks and packets on the client. `CINV`
 
-An entry in "Known vanilla quirks" has these parts:
+### Loot and predicates
 
-- **Rule**: the id of the rule that states the accident.
-- **Observer**: the vanilla client, the data pack or the save file that depends on the accident,
-  and what becomes wrong for it without the accident.
-- **Decision**: the issue in which the owner decided to keep the accident.
-- **Bug reference**: the id of the bug report of the game, or `none`.
+- [loot.md](loot.md): loot table evaluation, context, entries. `LOOT-EVL`, `LOOT-CTX`, `LOOT-RND`
+- [loot-conditions.md](loot-conditions.md): loot conditions and number providers. `LOOT-CND`, `LOOT-NUM`
+- [loot-functions.md](loot-functions.md): loot item modifiers. `LOOT-MOD`
+- [block-loot.md](block-loot.md): loot tables of blocks. `LOOT-SRC`
+- [container-loot.md](container-loot.md): lootable containers. `CTL`
+- [predicates.md](predicates.md): entity, location, item and block predicates. `PRED`
 
-For a rule of the kind deviation, do not write an experiment that only confirms the accident. Put
-the observation in the deviation entry. A rule of the kind quirk gets an experiment as each other
-rule does.
+### Entities and combat
 
-## Requirements that each specification inherits
+- [entity-physics.md](entity-physics.md): entity movement, collision, order of a tick. `PHY`
+- [entity-tracking.md](entity-tracking.md): tracking ranges and entity updates. `TRK`
+- [attributes.md](attributes.md): attributes, modifiers and their sync. `ATR`
+- [player-pose.md](player-pose.md): pose and eye height. `POSE`
+- [arm-swing.md](arm-swing.md): arm swing replication and cooldown. `SWG`
+- [player-attack.md](player-attack.md): melee attack and knockback. `ATK`
+- [entity-damage.md](entity-damage.md): hits, fall damage, death, damage packets. `DMG`
+- [environment-damage.md](environment-damage.md): fire, drowning, freezing, cactus and similar damage. `ENV`
+- [player-death.md](player-death.md): death, respawn, death message. `PLD`
+- [dimension-change.md](dimension-change.md): moving a player between dimensions. `DIM`
+- [hunger.md](hunger.md): food, exhaustion, regeneration. `HNG`
+- [experience.md](experience.md): experience orbs, levels, pickup. `XP`
+- [explosions.md](explosions.md): explosions: damage and block destruction. `EXP`
+- [projectiles.md](projectiles.md): arrows, snowballs and other projectiles. `PRJ`
+- [status-effects.md](status-effects.md): mob effects: add, tick, sync. `EFX`
 
-Each specification inherits these requirements. A specification does not repeat them. A rule that
-differs from one of them cites the issue in which the owner decided the difference.
+### Mobs and AI
 
-- **Atomic file write**: a reader must see the old file or the new file, never a part of a file.
-  A write of the content to a temporary file in the same directory, and then a rename of the
-  temporary file to the target name, give this result.
-- **Failed write**: when a write fails, the operation must report the error to its caller or in a
-  message that a user can see. The operation must not continue as if the write succeeded. The
-  old file must stay as it was.
-- **Name case**: each rule that compares names must state whether the comparison ignores case. A
-  comparison of player names must ignore ASCII case.
-- **Configuration**: a user must configure a behaviour through the plugin that adds the
-  behaviour. The behaviour must not read its configuration from an environment variable or from
-  a file in the working directory.
+- [entity-ai-timing.md](entity-ai-timing.md): AI tick timing, lag, staggering. `AIT`
+- [mob-goals.md](mob-goals.md): goal selector and passive goals. `GOAL`
+- [mob-combat-goals.md](mob-combat-goals.md): melee, target and avoid goals. `CGOAL`
+- [mob-brain.md](mob-brain.md): brain memories, sensors, activities. `BRAIN`
+- [mob-brain-sensors.md](mob-brain-sensors.md): brain sensors, a part of mob-brain. `BRAIN`
+- [pathfinding.md](pathfinding.md): path search, node evaluation, path following. `PATH`
+- [mob-animals.md](mob-animals.md): breeding, age, animal interaction. `ANIM`
+- [mob-pig.md](mob-pig.md): pig variants and animation. `MPIG`
+- [mob-frog.md](mob-frog.md): frog animation and rendering. `MFROG`
+- [mob-llama.md](mob-llama.md): llama caravans, spit, strength. `LLAMA`
+- [mob-wolf.md](mob-wolf.md): wolf taming, anger, goals. `WOLF`
 
-## Where these rules do not apply
+### Movement and anticheat
 
-Tables, code blocks, JSON and NBT examples, and text quoted from the game keep
-their own form. Quoted text includes a translation, a log line and an error
-message. Headings, conventions and notes use the same rules as the body.
+- [movement-checks.md](movement-checks.md): server validation of player movement. `MVC`
+- [client-knowledge.md](client-knowledge.md): what the server knows of the client state and latency. `CK`
+- [reach.md](reach.md): reach checks. `RCH`
+- [teleport-confirmation.md](teleport-confirmation.md): teleport confirmation, Java and Bedrock. `TP`
+
+### Commands
+
+- [command-parser.md](command-parser.md): command parsing, suggestions, usage text. `CMD`
+- [commands-packet.md](commands-packet.md): the command tree packet. `CMDP`
+- [command-permissions.md](command-permissions.md): permission levels and checks. `PERM`
+- [argument-block.md](argument-block.md): block state and block predicate arguments. `ARG-BLK`
+- [argument-coordinates.md](argument-coordinates.md): coordinate, rotation and swizzle arguments. `ARG-COORD`
+- [argument-entity.md](argument-entity.md): entity selector argument. `ARG-ENT`
+- [argument-keywords.md](argument-keywords.md): keyword arguments (heightmap, anchor and others). `ARG-KW`
+- [argument-resource.md](argument-resource.md): resource and resource-or-tag arguments. `ARG-RES`
+- [command-attribute.md](command-attribute.md): `/attribute`. `CMD-ATTR`
+- [command-damage.md](command-damage.md): `/damage`. `CMD-DMG`
+- [command-data.md](command-data.md): `/data`. `CMD-DATA`
+- [command-execute.md](command-execute.md): `/execute`. `CMD-EX`
+- [command-fill.md](command-fill.md): `/fill` without a filter. `CMD-FILL`
+- [command-forceload.md](command-forceload.md): `/forceload`. `CMD-FL`
+- [command-gamemode.md](command-gamemode.md): `/gamemode`. `CMD-GM`
+- [command-gamerule.md](command-gamerule.md): `/gamerule`. `CMD-GR`
+- [command-give.md](command-give.md): `/give`. `CMD-GIVE`
+- [command-kill.md](command-kill.md): `/kill`. `CMD-KILL`
+- [command-list.md](command-list.md): `/list`. `CMD-LIST`
+- [command-locate.md](command-locate.md): `/locate`. `CMD-LOC`
+- [command-swing.md](command-swing.md): `/swing`. `CMD-SWG`
+- [command-teleport.md](command-teleport.md): `/teleport` and `/tp`. `CMD-TP`
+- [command-tick.md](command-tick.md): `/tick` query and sprint. `CMD-TICK`
+- [command-time.md](command-time.md): `/time`. `CMD-TIME`
+- [command-weather.md](command-weather.md): `/weather clear`. `CMD-W`
+
+### Server administration
+
+- [bans.md](bans.md): player and address bans: files, commands, join check. `BAN`
+- [whitelist.md](whitelist.md): whitelist file, command, join check. `WL`
+- [loopback-operators.md](loopback-operators.md): loopback players as operators. `LOOP`
+
+### Client gameplay
+
+- [client-block-breaking.md](client-block-breaking.md): dig prediction and sequence numbers on the client. `CBK`
+- [client-entities.md](client-entities.md): entity interpolation and simulation on the client. `CENTS`
+- [client-controls.md](client-controls.md): mouse turn, keys, scroll. `CTRL`
+- [client-camera.md](client-camera.md): camera, field of view, eye pose. `CCAM`
+- [client-hotbar.md](client-hotbar.md): hotbar selection and its HUD. `CHB`
+
+### Client interface
+
+- [client-widget.md](client-widget.md): widget toolkit: buttons, layout, focus, multiline text. `WID`
+- [client-edit-box.md](client-edit-box.md): text edit box. `EDIT`
+- [client-list.md](client-list.md): selection lists, scroll areas, tabs. `LIST`, `SCRL`
+- [client-tooltip.md](client-tooltip.md): tooltip drawing and hover events. `TIP`
+- [client-gui-sprite.md](client-gui-sprite.md): GUI sprite scaling and glint. `GSPR`
+- [client-font.md](client-font.md): font providers and glyphs. `FONT`
+- [client-menu.md](client-menu.md): pause, options and video menus. `MENU`
+- [client-title-screen.md](client-title-screen.md): title screen, panorama, loading. `TITLE`
+- [client-world-screens.md](client-world-screens.md): select world and create world screens. `WORLD`
+- [client-chat.md](client-chat.md): chat screen, chat log, sending. `CHAT`
+- [client-commands.md](client-commands.md): command suggestions and hints on the client. `CCMD`
+- [client-container-screen.md](client-container-screen.md): container screens: drag, tooltip, layout. `CCS`
+- [client-creative-inventory.md](client-creative-inventory.md): creative inventory screen. `CCI`
+- [client-game-mode-switcher.md](client-game-mode-switcher.md): F3+F4 game mode switcher. `CGMS`
+- [client-health-hud.md](client-health-hud.md): health and food HUD. `CHH`
+- [client-crosshair.md](client-crosshair.md): crosshair and attack indicator. `CHR`
+- [client-sign-text.md](client-sign-text.md): sign text rendering. `SIGN`
+- [dialog.md](dialog.md): server dialogs: data, screen, actions, wire. `DLG`
+
+### Rendering
+
+- [block-model-resolution.md](block-model-resolution.md): block state and model file resolution. `BMR`
+- [block-face-bake.md](block-face-bake.md): baking block model faces: UV, rotation. `BFB`
+- [block-smooth-light.md](block-smooth-light.md): smooth lighting and ambient occlusion of block faces. `BSL`
+- [block-entity-models.md](block-entity-models.md): chest, bell, banner, shulker box and other block entity models. `BEM`
+- [client-fog.md](client-fog.md): world fog and sky colour. `CFOG`
+- [client-entity-render.md](client-entity-render.md): entity rendering and name tags. `CEREN`
+- [client-player-render.md](client-player-render.md): player model and skins. `CPR`
+- [client-entity-definition.md](client-entity-definition.md): client entity and render controller files (Bedrock format). `CENT`
+- [entity-geometry.md](entity-geometry.md): geometry files (Bedrock format). `EGEO`
+- [entity-animation.md](entity-animation.md): animation and animation controller files (Bedrock format). `EANIM`
+- [molang.md](molang.md): the Molang language. `MOL`
+- [molang-queries.md](molang-queries.md): Molang queries that a host provides. `MOLQ`

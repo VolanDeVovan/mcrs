@@ -838,7 +838,7 @@ These experiments decide the points of section 15:
 ## 15. Unresolved
 
 - CHAT-DEV-002 counts the maximum length of the chat in characters. This document counts code
-  units, because a vanilla server counts code units (EDIT-LEN-002). The owner decides if the
+  units, because a vanilla server counts code units (EDIT-LEN-002). It is open whether the
   chat keeps its exception.
 - A drag past the right edge does not move the view, but a drag past the left edge does
   (EDIT-PTR-003). Must a drag to the right also move the view?

@@ -881,8 +881,8 @@ value of a contents component in this way:
 **LOOT-MOD-056** (`design`, semantic). A modifier reads the work stack, its own fields, the
 registries, the generator and the parameters that its rule names. It changes only the work stack
 and the state of the generator. The modifiers of this table also read or change other values. The
-result of each modifier is the work stack that its rule states. Reason: issue #74 asks for an
-evaluation in the library, and this table names each value of the world that a modifier observes.
+result of each modifier is the work stack that its rule states. Reason: the evaluation runs in the
+library, and this table names each value of the world that a modifier observes.
 
 | Modifier | What it reads or changes | Kind |
 |----------|--------------------------|------|
@@ -1077,7 +1077,7 @@ each type (LOOT-MOD-009). A type that this table does not list takes no draw.
   armor.
 - **U3**: the components that an entity gives to `copy_components`, and the saved form of an entity
   for an NBT provider (LOOT-MOD-007, LOOT-MOD-044). No specification states them.
-- **U4**: the resolution of a text (LOOT-MOD-028). No specification states it. The owner decides
+- **U4**: the resolution of a text (LOOT-MOD-028). No specification states it. It is open
   whether it is a service or a read of the world before the evaluation.
 - **U5**: the smelting recipe that `furnace_smelt` uses when more than one recipe accepts the stack
   (LOOT-MOD-017). No specification of recipes exists.

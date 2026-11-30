@@ -525,9 +525,9 @@ No entry. The reference behaviours that this document does not copy are in the u
 
 ### 14.2 Unresolved
 
-- **U1**: The level-up sound is silent in the first 100 ticks of a player entity (XP-ADD-004). The
-  owner decides whether to keep this.
-- **U2**: The total is not a function of the level (XP-STA-002). The owner decides whether a set of
+- **U1**: The level-up sound is silent in the first 100 ticks of a player entity (XP-ADD-004). It is
+  open whether to keep this.
+- **U2**: The total is not a function of the level (XP-STA-002). It is open whether a set of
   the level must change the total.
 - **U3**: The exact search that moves an orb out of a solid block at the spawn (XP-SPN-002 step 5).
  
@@ -540,4 +540,4 @@ No entry. The reference behaviours that this document does not copy are in the u
   height of an entity that has no own value.
 - **U8**: The reference lets the orb keep a followed player that is dying, until that player is
   removed (XP-ATT-001). The effect is small, because the orbs of that death keep no such player.
-  The owner decides whether a dying player must stop the attraction.
+  It is open whether a dying player must stop the attraction.

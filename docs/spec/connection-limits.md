@@ -56,8 +56,8 @@ In scope: each connection of the server, on each listener. Out of scope:
 
 - the per-IP accept limit at the TCP accept (PXP-USE-002). This document does not change it.
   LIM-RATE-002 states how the two limits relate;
-- the login timeout and the removal of idle buckets (issue #305);
-- the operator rights of a loopback client (issue #913);
+- the login timeout and the removal of idle buckets;
+- the operator rights of a loopback client;
 - the server property `rate-limit` of a vanilla server (`movement-checks.md`, MVC-VAN-019). mcrs
   has no `server.properties`. LIM-PKT-001 states the packet rate of mcrs.
 
@@ -304,10 +304,9 @@ Confidence: high.
 
 ## 8. Unresolved
 
-Each entry has a default. The default applies until the owner decides.
+Each entry has a default. The default applies until the entry is resolved.
 
-Each entry is a `design` rule with a default. The default applies until the owner decides. An
-entry is not an open question for an implementer.
+Each entry is a `design` rule with a default. The default applies until the entry is resolved.
 
 1. **Slots in CONFIGURATION** (LIM-FULL-001, LIM-FULL-002). Default: a joined connection in
    CONFIGURATION holds a slot. The other choice: count only the players in PLAY, and check the limit

@@ -4,7 +4,7 @@ Design note for the health of a living entity, the hit pipeline, the death and t
 Behaviour comes from `docs/spec/entity-damage.md` (DMG), `docs/spec/player-death.md` (PLD),
 `docs/spec/command-damage.md` and `docs/spec/player-attack.md`.
 
-This note assumes that a mob is an ECS entity. The decision issue #1067 states that
+This note assumes that a mob is an ECS entity. The decision states that
 migration.
 
 ## 1. Classification of the state
@@ -146,7 +146,7 @@ Rules:
   calls `hurt` directly.
 - The hits of the base entity tick are the exception to the two apply points. They apply at their
   step (DMG-ORD-002): that step takes its own requests from the queue and applies them in the order
-  of `Apply`. Later issues of `docs/spec/environment-damage.md` decide the systems of that step and
+  of `Apply`. Later work on `docs/spec/environment-damage.md` decides the systems of that step and
   how `Filter` sees its requests.
 - A hit of the base entity tick reads `Defence` from the run before the motion pass. That value has
   each change before the pass. The hit comes before the effect tick of its step (ENV-ORD-001,
@@ -160,7 +160,7 @@ Rules:
   saturation is 0" changes (DMG-NET-005), on players only. Viewers get
   the damage event from `Damaged` through the tile events, encoded once.
 - Knockback is a velocity packet for a player and an entity write for a mob. `apply_hits` writes
-  no velocity. The server does not track when a player applied its knockback yet (#93).
+  no velocity. The server does not track when a player applied its knockback yet.
 
 ## 5. Use cases
 
@@ -170,16 +170,15 @@ Rules:
 | Creative or build server | It adds no environment damage plugin. `/kill` still writes a `DamageRequest`. |
 | RPG server | A data pack adds damage types. It replaces the system that fills `Defence`. Damage indicators and lifesteal read `HitReport` in `Damaged`. |
 | Headless bot | It reads `Vitals` on its own player. The damage event packet gives the `Cause`. |
-| Anticheat or proxy | It reads `DamageRequest` in `PacketFilter`: the reach (#95), the attack rate, the `Cause`. |
+| Anticheat or proxy | It reads `DamageRequest` in `PacketFilter`: the reach, the attack rate, the `Cause`. |
 | Online map or statistics | It reads `Died`: the position of the target and the `DamageSource`. |
 | Balance calculator | It calls `hurt` in a loop with a `Defence` value. No Bevy. |
-| Bedrock edge (#655) | `HurtRules` holds the differences. |
+| Bedrock edge | `HurtRules` holds the differences. |
 
 ## 6. Open points
 
 - The reach check of the player attack uses the baseline. Reach against what the client saw is
-  #95; `docs/lag-compensation.md` states the scheme and its open points.
+  open; `docs/lag-compensation.md` states the scheme and its open points.
 - The hits of a client packet apply after the last packet of the tick, not before the next packet
-  (ATK-DEV-006). The apply for each packet waits for the rework of the command and packet phase
-  (#1099, #1101).
-- The save of `Vitals` goes through the persisted registry (#159). No rule states the save of a mob.
+  (ATK-DEV-006). The apply for each packet waits for the rework of the command and packet phase.
+- The save of `Vitals` goes through the persisted registry. No rule states the save of a mob.

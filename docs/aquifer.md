@@ -12,7 +12,9 @@ order of the surface samples, the pressure formula, the tie rule — and on
 nothing else. The reference computes the field one block at a time with a
 mutable flag left behind as a side effect; nothing of that shape is kept.
 
-§11 says what to measure first.
+The field is `FluidField` in `crates/mcrs_minecraft_worldgen_density/src/aquifer.rs`,
+with the per-region cell tables in `aquifer_cells.rs` and the surface table in
+`surface_levels.rs` of the same crate.
 
 ---
 
@@ -345,8 +347,8 @@ surface table asserts it once per region.
 
 What the lemma says about the reference: its constant is a hand-derived margin
 — eight plus twelve, rounded up to the row — that happens to be wide enough,
-with the proof nowhere and an unused constant `MAX_REASONABLE_DISTANCE_TO_AQUIFER_CENTER`
-left beside it. It is also computed from whatever volume the field was built
+with the proof nowhere and an unused maximum-distance constant left beside
+it. It is also computed from whatever volume the field was built
 over, so the single-strip probe used for structure heights carries a different
 `skipY` from the fill at the same position; by this lemma that difference is
 unobservable, but only by this lemma. Lemma A is the same idea with the
@@ -468,9 +470,9 @@ half the underground cells are never asked. Eager phase two would evaluate
 erosion at every underground centre for nothing.
 
 **Q16. Nothing here is a hash map.** Every table is a dense array over a
-rectangle known before the first lookup. The reference's `Long2IntOpenHashMap`
-for the surface and its lazily-filled location array are what A6 of
-`worldgen.md` forbids.
+rectangle known before the first lookup. The reference's hash map for the
+surface and its lazily-filled location array are what A6 of `worldgen.md`
+forbids.
 
 ### Scope
 
@@ -533,16 +535,18 @@ window tables are the same tables — the carver runs on the same region task, o
 recomputes them by Q1 if it does not.
 
 A Beta dimension's carved positions do not ask the field. Its field answers
-water below sea level, which is what floods Beta's oceans, while `MapGenCaves`
-leaves the same positions dry: air, with lava under Y 10. The carve runs the
-shared source loop; only what a freed block becomes is Beta's (`beta_caves.rs`).
+water below sea level, which is what floods Beta's oceans, while Beta's cave
+generator leaves the same positions dry: air, with lava under Y 10. The carve
+runs the shared source loop; only what a freed block becomes is Beta's
+(`crates/mcrs_minecraft_worldgen_generator/src/beta_caves.rs`).
 
-The reference re-runs the surface rules at one block when a carver opens a
-cavity under grass; `surface.md` §1 records that this is not implemented. The
-flag from a carved fluid block goes to the same tick list as one from the fill.
+Modern carving runs inside the surface descent, and the block a carved top
+bares is surfaced again (`surface.md` §1). The flag from a carved fluid block
+goes to the same tick list as one from the fill.
 
-The surface stage reads nothing from the field. It reads blocks, and the
-stone a barrier wrote is stone to it (Q10).
+The surface rules read nothing from the field; only the carving inside the
+descent asks it. The rules read blocks, and the stone a barrier wrote is stone
+to them (Q10).
 
 ---
 
@@ -553,17 +557,19 @@ enter. The classification below is what decides which results those are.
 
 | Value | Category | Owner | Lifetime |
 | --- | --- | --- | --- |
-| Seed; `aquifers` config; the six density functions | truth | the loaded `noise_settings` asset | the world |
-| Compiled field: node ids of the six functions, the positional seed pair, `N`, `m`, `G` | truth, compiled once | the `NoiseRouter` resource, cloned into the dimension sub-app with the other immutable registries | the dimension |
-| `surfQ`, centres, statuses, windows | derived, materialised | the region task; buffers pooled and reused | one region task |
+| Seed; `aquifers` config; the six density functions | truth | the loaded `noise_settings` registry entry | the world |
+| Compiled field: node ids of the six functions, the positional seed pair, `N`, `m`, `G` | truth, compiled once | the dimension's `NoiseRouter`, built in its `DimensionPlan` and shared with the generation stage through `FillContext` | the dimension |
+| `surfQ`, centres, statuses, windows | derived, materialised | the fill task; buffers pooled and reused | one fill task |
 | Blocks written by the stage | projection of the seed, then truth after the first edit | the section arena | as `worldgen.md` §16 |
-| Fluid-tick positions | **temporal fact** | one component on the column entity | until the column enters simulation |
+| Fluid-tick positions | **temporal fact** | the column's generated tick list (not computed yet, Q20) | until the column enters simulation |
 
-**Q19. There is no aquifer object.** The reference's `Aquifer` carries a
-`shouldScheduleFluidUpdate` field that `computeSubstance` writes as a side
-effect and the caller reads afterwards. That is the reference's object graph
-leaking in its purest form: a result smuggled through mutable state. Here the stage returns a value — substance and flag together — and the
-tables of §6 are plain arrays owned by the task. Nothing about the field is a
+**Q19. There is no aquifer object.** The reference's aquifer carries a flag
+that its substance call writes as a side effect and the caller reads
+afterwards. That is the reference's object graph leaking in its purest form: a
+result smuggled through mutable state. Here the stage returns a value —
+substance and flag together — and the tables of §6 are plain arrays owned by
+the task. `FluidField::substance` returns the substance only, because the flag
+is not computed yet. Nothing about the field is a
 component, a resource with interior mutability, or an object with an `update`
 method.
 
@@ -573,17 +579,16 @@ cannot reconstruct without rerunning the field, and it must survive until the
 column becomes live, which may be many ticks later, and across a save in
 between — the reference persists it as the chunk's post-processing list. So it
 is neither a `Message` (would not survive) nor derived on read (would rerun the
-field). It is one component, written once by the system that applies a
-finished generation result to the column entity, read and removed by the
-system that promotes the column into simulation. Two systems, one direction,
-no churn: the component appears once and disappears once per column, which is
-what X9 of `worldgen.md` allows a marker-like component to do.
+field). The column already carries such a list: the ticks that features
+schedule travel in the snapshot and the deltas (`FilledSnapshot::ticks`,
+`ColumnDelta::ticks`) and are stored with the column as its `ColumnTicks`
+(`crates/mcrs_minecraft_vanilla_worldgen/src/generated_ticks.rs`). The fill's
+fluid ticks join that list once the flag is computed.
 
 **Q21. The disabled field is the same interface, not a second path.** A
 dimension without `aquifers` has every window uniform with status `G` and
 Lemma U answers every block. Two code paths that must agree on the lava floor
-(Q0) is how the current fill and carver came to disagree with the reference in
-the same way.
+(Q0) would be two places to get it wrong.
 
 ---
 
@@ -605,23 +610,26 @@ order is reproduced, not sorted.
 **The double arithmetic of the shell (Q18).** The one place where the fast
 profile may diverge, and by `worldgen.md` R2 the divergence is measured, not
 estimated.
+
 ---
 
 ## 12. Tests to keep
 
-1. **The naive port.** §3 and §4 transcribed as a pointwise function, kept
-   behind the same interface as the tables, for the life of the project. It is
-   the oracle for everything below.
+1. **The naive port.** §3 and §4 transcribed as a pointwise function
+   (`FluidField::substance`), kept behind the same interface as the tables, for
+   the life of the project. It is the oracle for everything below.
 2. **Lemma parity.** For every block a lemma answers, the oracle agrees on
-   the substance. Run over several seeds
-   and over a coast, a mountain and a deep-dark region. This is the R6 test of
-   `worldgen.md` for this stage: a wrong margin writes water through stone and
-   nothing else notices.
-3. **Reference dump.** The existing surface-parity test tolerates one percent
-   of positions differing and attributes them to the missing field. Once the
-   field exists that tolerance is zero and the attribution is deleted.
-4. **The margin under a datapack.** A barrier with doubled amplitude must widen
-   the shell and still pass test 2.
+   the substance. Run over several seeds and over a coast, a mountain and a
+   deep-dark region. This is the R6 test of `worldgen.md` for this stage: a
+   wrong margin writes water through stone and nothing else notices
+   (`lemmas_agree_with_the_search_block_for_block`,
+   `crates/mcrs_minecraft_worldgen_density/tests/it/aquifer.rs`).
+3. **Reference dump.** The surface-parity test compares surfaced columns with
+   vanilla chunk dumps and allows no differing block
+   (`crates/mcrs_minecraft_worldgen_generator/src/tests/surface_parity.rs`).
+4. **The margin under a data pack.** A barrier with doubled amplitude must
+   widen the shell and still pass test 2
+   (`a_louder_barrier_widens_the_shell_and_stays_exact`).
 
 ---
 
@@ -648,37 +656,7 @@ still needs it.
 
 ---
 
-## Appendix: correspondences in the reference
-
-For checking against, not for copying. Paths are relative to
-`src/main/java/net/minecraft/`, at the version named by `assets/minecraft/version.json`.
-
-| What | Where |
-| --- | --- |
-| Lattice spacing, jitter, anchor offsets | `Aquifer.NoiseBasedAquifer`, `Aquifer.NoiseBasedAquifer.computeSubstance` |
-| The lattice region of a column | `Aquifer.NoiseBasedAquifer` |
-| The column-wide skip constant | `Aquifer.NoiseBasedAquifer`, `Aquifer.NoiseBasedAquifer.computeSubstance` |
-| Surface quantisation and the hash map | `Aquifer.NoiseBasedAquifer.surfaceLevel` |
-| The batched surface sample | `Aquifer.NoiseBasedAquifer.maxSurfaceLevel` |
-| Candidate loop, tie rule, four nearest | `Aquifer.NoiseBasedAquifer.computeSubstance` |
-| Similarity and its threshold | `Aquifer.NoiseBasedAquifer.FLOWING_UPDATE_SIMULARITY`, `Aquifer.NoiseBasedAquifer.similarity` |
-| The decision tree and the flag | `Aquifer.NoiseBasedAquifer.getIndex`, `Aquifer.NoiseBasedAquifer.computeSubstance` |
-| Pressure | `Aquifer.NoiseBasedAquifer.calculatePressure` |
-| The thirteen surface offsets and their order | `Aquifer.NoiseBasedAquifer.SURFACE_SAMPLING_OFFSETS_IN_CHUNKS` |
-| Status: surface phase | `Aquifer.NoiseBasedAquifer.computeFluid` |
-| Status: floodedness and level | `Aquifer.NoiseBasedAquifer.computeSurfaceLevel`, `Aquifer.NoiseBasedAquifer.computeRandomizedFluidSurfaceLevel` |
-| Status: type | `Aquifer.NoiseBasedAquifer.computeFluidType` |
-| The sentinel | `DimensionType.MIN_Y`, `DimensionType.WAY_ABOVE_MAX_Y`, `DimensionType.WAY_BELOW_MIN_Y` |
-| The global rule | `NoiseBasedChunkGenerator.createFluidPicker` |
-| The disabled field | `Aquifer.createDisabled` |
-| Fill and the flag's consumer | `ChunkTerrainBuilder.fillChunk`, `ChunkTerrainBuilder.fillColumn` |
-| Carving with `d = 0` | `NoiseBasedChunkGenerator.generateCarvingMask` |
-| The positional factory under `minecraft:aquifer` | `RandomState`, `RandomState.getOrCreateRandomFactory`, `NoiseChunk` |
-| Positional seeding and the bounded draw | `XoroshiroRandomSource.nextInt`, `XoroshiroRandomSource.XoroshiroPositionalRandomFactory`, `Mth.getSeed` |
-| The overworld config | `NoiseRouterData.overworldAquifers`; `worldgen/noise_settings/overworld.json` |
-| The exclusion function | `OverworldBiomeBuilder.deepDarkRegion` |
-
-### Deliberate divergences from the reference
+## Appendix: deliberate divergences from the reference
 
 | Topic | Reference | Here | Reason |
 | --- | --- | --- | --- |
@@ -690,5 +668,5 @@ For checking against, not for copying. Paths are relative to
 | Exclusion | evaluated as one function | erosion first, offset only past it | Q6 |
 | Spread and lava noise | sampled per status | memoised by cell key | Q7 |
 | The flag | a mutable field read after the call | half of the returned value | Q19 |
-| The fluid-tick list | a per-section short list in the proto-chunk | one component on the column entity, written once, removed once | Q20 |
+| The fluid-tick list | a per-section short list in the proto-chunk | the column's generated tick list, once the flag is computed | Q20 |
 | The margins | none; the search decides | from the barrier node's interval | Q12 |

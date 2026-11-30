@@ -1,5 +1,5 @@
 # Experiment E2 of docs/spec/text-component.md, section 8.7: the text on a sign.
-# Source: a screenshot of the window of the vanilla client, in e2-sign.png. The screenshot shows two wall signs.
+# Source: a screenshot of the window of the vanilla client (not kept in the repository). The screenshot shows two wall signs.
 # The player is the offline test player Recorder, who looks south from the signs at a pitch of 5 degrees.
 # The vanilla client of the project version joined the vanilla server on 127.0.0.1. The server ran in offline mode.
 # The console of the server gave each command. The time was set to noon and the clock was stopped.

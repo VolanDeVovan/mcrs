@@ -9,7 +9,7 @@ Scope: the value, its formats and its display. Section 9 names each subject that
 does not state.
 
 The text of this document is the text of Java Edition. It is the one model of a text in this
-project. A Bedrock client gets a string that an edge makes from this model (issues #654 and #666).
+project. A Bedrock client gets a string that an edge makes from this model.
 This document states no form of Bedrock Edition.
 
 ## 0. Conventions
@@ -73,18 +73,14 @@ a label that has `black_box_confirmed` in it also names its artefact there.
 - `assets/mcrs/item_definition/`: one file for each item, which the game writes.
 - `docs/spec/fixtures/text-component/e1-chat.txt`: the chat lines of the vanilla client for
   experiment E1, each after its command.
-- `docs/spec/fixtures/text-component/e2-sign.txt` and `e2-sign.png`: the commands of experiment E2
-  and a screenshot of the vanilla client with two signs.
-- `docs/spec/fixtures/text-component/e3-dialog.txt`, `e3-dialog.png` and `e3-hotbar.png`: the
-  commands of experiment E3 and two screenshots of the vanilla client.
+- `docs/spec/fixtures/text-component/e2-sign.txt`: the commands of experiment E2.
+- `docs/spec/fixtures/text-component/e3-dialog.txt`: the commands of experiment E3.
 - `docs/spec/fixtures/text-component/e4-server-string.txt`: the lines of the vanilla server and of
   the vanilla client for experiment E4, each after its command. The folder
   `docs/spec/fixtures/text-component/pack-json/` holds the data pack that two cases use.
 - `docs/spec/fixtures/text-component/e5-limits.txt`: the chat lines of the vanilla client for
   experiment E5, each after its command and each reduced to its length and its characters.
-- `docs/spec/fixtures/text-component/e6-chat-display.txt`, `e6-style.png`, `e6-style-2.png`,
-  `e6-codes-1.png`, `e6-codes-2.png` and `e6-objects.png`: the commands of experiment E6 and five
-  screenshots of the chat of the vanilla client.
+- `docs/spec/fixtures/text-component/e6-chat-display.txt`: the commands of experiment E6.
 - `docs/spec/fixtures/text-component/e7-keybind.txt`: the lines of the vanilla client and of the
   vanilla server for experiment E7, each after its command.
 
@@ -1165,12 +1161,12 @@ screenshot.
   server, thus E4 covers them. The output is in `docs/spec/fixtures/text-component/e1-chat.txt`.
 - **E2, sign.** Set a sign with `setblock`, with raw lines that hold unresolved contents, a
   translation, an object, a section sign and styled arguments. A screenshot of the client window
-  shows the drawn form of TXT-DSP-009 to TXT-DSP-011, TXT-DSP-014 and TXT-DSP-015. The fixtures are
-  `e2-sign.txt` and `e2-sign.png`.
+  shows the drawn form of TXT-DSP-009 to TXT-DSP-011, TXT-DSP-014 and TXT-DSP-015. The fixture is
+  `e2-sign.txt`.
 - **E3, dialog and item name.** Run `dialog show` with a notice that has a title and a body of the
   same contents. Run `item replace` with a custom name of the same contents. Screenshots show that
-  the title, the body and the name above the hotbar draw as the sign does. The fixtures are
-  `e3-dialog.txt`, `e3-dialog.png` and `e3-hotbar.png`.
+  the title, the body and the name above the hotbar draw as the sign does. The fixture is
+  `e3-dialog.txt`.
 - **E4, plain string of a server.** Run `item replace` with a custom name of each content kind. The
   command prints the name in its feedback, thus the log line of the server shows the plain string
   of the server and the log line of the client shows the plain string of the client. Run `loot
@@ -1183,9 +1179,8 @@ screenshot.
   and of 200 levels. The output is in `docs/spec/fixtures/text-component/e5-limits.txt`.
 - **E6, style, format codes and objects in chat.** Run `tellraw` with nested styles, with
   translations that have styled arguments, with format codes and with objects. A screenshot of the
-  chat shows the drawn form of TXT-DSP-011 and of TXT-DSP-013 to TXT-DSP-016. The fixtures are
-  `e6-chat-display.txt` and the images `e6-style.png`, `e6-style-2.png`, `e6-codes-1.png`,
-  `e6-codes-2.png` and `e6-objects.png`.
+  chat shows the drawn form of TXT-DSP-011 and of TXT-DSP-013 to TXT-DSP-016. The fixture is
+  `e6-chat-display.txt`.
 - **E7, key mappings that the player changed.** Start the client with an options file that binds
   `key.jump` to the key X and leaves `key.sneak` with no key. Run `tellraw` and `item replace`
   with `keybind` contents. The fixture is `e7-keybind.txt`.
@@ -1203,12 +1198,12 @@ This document does not state these subjects:
 - The chat packets, signed messages and chat types.
 - The limit on the JSON length of a text that some values apply, for example a page of a book. The
   document of each such value states it.
-- The limit of a menu that renames a stack, and the text limits of a sign (issue #219).
+- The limit of a menu that renames a stack, and the text limits of a sign.
 - The fields of a dialog, of a profile and of an item component. `item-stack.md` states the item
   template.
 - The grammars of the entity selector, the block position and the NBT path.
 - The quota of each packet that carries a text, and the optional text of a packet.
-- The string of Bedrock Edition that an edge makes from a text (issue #666).
+- The string of Bedrock Edition that an edge makes from a text.
 
 ## 10. Intentional deviations
 
@@ -1269,8 +1264,8 @@ For the owner:
 - **Q4**: TXT-CLK-004. Which document owns the fields of a dialog that a text holds?
 - **Q5**: TXT-NBT-002. The wrapper rule is a rule of NBT. Does it move to a document for NBT?
 - **Q6**: TXT-EQ-005. The item hover keeps the components of a `show_item` hover as
-  NBT below the item crate. Equality of two such hovers then compares NBT, not components. The
-  owner decides if this difference from TXT-EQ-004 is acceptable below the item crate.
+  NBT below the item crate. Equality of two such hovers then compares NBT, not components. It is
+  open whether this difference from TXT-EQ-004 is acceptable below the item crate.
 - **Q7**: TXT-DSP-003, TXT-DSP-008. Which document owns the language tables, the names of the key
   mappings and their default keys? This document uses them and does not list them.
 

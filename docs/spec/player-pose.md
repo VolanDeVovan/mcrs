@@ -540,7 +540,7 @@ difference. No other rule of this document is a deviation from the reference.
   glides backward has the same lean as a player that glides forward.
 - **Observer**: the vanilla client. A player that sees the same remote player in a vanilla client
   and in the mcrs client sees a different lean without the accident.
-- **Decision**: #90.
+- **Reason**: the observer above depends on the accident.
 - **Bug reference**: none.
 
 ## 9. Experiments

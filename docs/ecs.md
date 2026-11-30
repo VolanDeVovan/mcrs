@@ -1,25 +1,6 @@
----
-name: bevy-ecs
-description: >-
-  Use when designing or reviewing Bevy 0.20 ECS state: Components, Resources,
-  Messages, observers, markers, caches, Changed<T> usage, sub-app extraction or
-  synchronization logic. Separates authoritative truth, cheap derived state,
-  materialized projections and temporal facts. Includes a classification test,
-  design rules, recurring defects in simulation code and a review checklist.
-  Triggers: component design, derived state, source of truth, state duplication,
-  resync bug, flag soup, marker vs enum, cache, projection, Changed<T>,
-  RemovedComponents, work queue, dirty set, events vs messages, observer,
-  relationships, reverse index, archetype churn, sub-app extract, broadcast
-  encoding, ECS design rules.
-metadata:
-  bevy: "0.20.1"
-  scope: design-and-review
-  related-skills: bevy-developer
----
-
 # ECS state design
 
-The failure this skill targets is hand-synchronized state: one fact changes,
+The failure this document targets is hand-synchronized state: one fact changes,
 several consequences are stored apart, and every action must remember to update
 all of them. Classify each value, keep one authoritative representation per
 fact, and give each projection exactly one owner.
@@ -113,7 +94,7 @@ is a temporal fact.
 14. **Name the cost model before you materialize**: memory, invalidation, update
     work, structural churn, schedule edges, save/load and replication semantics.
     "Feels faster" and "ECS likes small components" are not reasons. The
-    measurement goes in the pull request.
+    measurement goes in the commit message.
 
 ## Recurring defects in simulation code
 
@@ -188,7 +169,7 @@ instead of the change.
 
 ## Do not over-apply
 
-This skill is not an argument for zero caches, zero events, zero component
+This document is not an argument for zero caches, zero events, zero component
 methods, the smallest components, markers or `Changed<T>` everywhere. A cache
 with one owner is good design. An independently mutable duplicate with five
 writers is not.

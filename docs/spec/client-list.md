@@ -878,7 +878,7 @@ None.
 - **U-1:** in a focused selection list, four keys clear the selected row (LIST-SEL-005,
   step 6). They are Left, Right, Up on the first row and Down on the last row. In the world
   list, this makes the button that plays the selected world inactive. Is this a defect that
-  mcrs corrects? Until the owner decides, the rule states the behaviour of the game.
+  mcrs corrects? Until this is resolved, the rule states the behaviour of the game.
 - **U-2:** a double click has no test of the distance or of the row (LIST-SEL-002). Two quick
   presses on two different rows open the second row. Is this a defect that mcrs corrects?
 - **U-3:** the menu tab bar uses `header_separator.png` and `menu_background.png` also in a

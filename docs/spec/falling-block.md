@@ -140,7 +140,7 @@ A summon with no `BlockState` key makes a falling block of `sand`. A summon with
 ## 2. Gravity blocks and the trigger
 
 **FBK-TRG-001** (`source_suggested`, semantic, confidence medium). These blocks are gravity blocks
-in this issue. Each has the delay 2.
+in this document. Each has the delay 2.
 
 | Blocks | Break flag at the start | Event at the landing |
 |--------|-------------------------|----------------------|
@@ -153,7 +153,7 @@ in this issue. Each has the delay 2.
 **FBK-TRG-002** (`design`, semantic). The set of gravity blocks and the blocks with the break flag
 come from two block tags of the data pack of mcrs: `mcrs:gravity_blocks` and
 `mcrs:breaks_after_fall`. Their default members are the rows of FBK-TRG-001. Reason: a server can
-give gravity to another block, for example `snow` for the Bedrock world rule of issue #669, without
+give gravity to another block, for example `snow` for the Bedrock world rule, without
 a change of code.
 
 The concrete pairs come from the file `falling_block/concrete_pairs.json` in the namespace `mcrs`
@@ -313,7 +313,7 @@ break flag is true. Thus a falling block of `suspicious_sand` that a cobweb hold
 FBK-TCK-005.
 
 The maximum age is an integer from 0 to 2147483647, with the default 600. The game rule
-`mcrs:falling_block_max_age` of issue #669 holds it. Until that game rule exists, the plugin of the
+`mcrs:falling_block_max_age` holds it. Until that game rule exists, the plugin of the
 falling block takes the same value as a setting, with the same default and meaning. With the
 default, a falling block exists for at most 600 ticks before it drops, and it drops in tick 601.
 

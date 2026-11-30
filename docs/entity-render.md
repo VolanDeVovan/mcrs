@@ -6,6 +6,11 @@ The target is 100,000 mobs and more in one world, with no frame drop. The behavi
 The workload model, the measurements and the numbers behind each size and threshold of this note are in
 `docs/entity-render-budget.md` (the budget note).
 
+Status. `mcrs_minecraft_entity_render` implements the Full path of section 6: the slot records,
+the passes of section 5 and the impostors. Not built: the Compatibility and Minimal paths (a
+device without the Full path draws no entity), `State` channels in the pose program, emissive and
+translucent layers, and `multi_draw_indirect_count`. Sections that describe these say so.
+
 ## 1. Principles
 
 1. The ECS holds the state of each mob. The GPU holds a projection of that state in a
@@ -43,14 +48,19 @@ time, one for each layer of its render controllers (for example the pig body and
 
 | Buffer | Record | Content |
 |---|---|---|
-| `definitions` | 32 B per client entity definition | bone palette size, first palette entry, pose program id, first curve, input count, maximum active bone count |
-| `models` | 64 B per model | bone count, first bone, first cuboid, cuboid count, bound sphere, texture size |
-| `bones` | 48 B per bone | parent index (parents come before children), palette index, pivot, rest rotation, rest scale |
-| `palette_bones` | 16 B per palette entry | channel classes and first channel of the bone in the pose program |
+| `models` | 64 B per model (`ModelRecord`) | bound sphere, visible box, bone count, first bone, first cuboid, cuboid count, texture size |
+| `bones` | 48 B per bone (`BoneRecord`) | pivot, parent index (parents come before children), palette index, rest rotation, rest scale, flags |
 | `cuboids` | 32 B per cuboid | bone index, origin, size, inflate, UV origin, mirror flag, face mask; or a reference to explicit faces |
-| `explicit_faces` | 64 B per face | one face of a cube that the 32 B record cannot hold; it shares the buffer of `cuboids` |
-| `curves` | variable | keyframe tables: time, `pre` and `post` value, interpolation mode |
-| `variants` | 16 B per variant | texture array, layer in the array, UV scale, first byte of the cutout mask (section 5.3) |
+| explicit faces | 64 B per face | one face of a cube that the 32 B record cannot hold; it shares the buffer of `cuboids` |
+| `variants` | 16 B per variant (`VariantRecord`) | layer in the texture arrays, UV scale, first byte of the cutout mask (section 5.3) |
+| `cutout` | 1 B per pair of texture and cuboid | the cutout mask of section 5.3 |
+
+A client entity definition has no GPU record. Its tables (`DefinitionTables` of
+`EntityLibrary`) stay on the CPU: the models of its layers, the bone palette, the hidden masks,
+and its pose program. The keyframes of its clips are compiled into the WGSL of the pose program,
+so there is no curve buffer. The model records are in `mcrs_minecraft_entity_model`
+(`gpu_record.rs`, `cuboid_records.rs`). At most 16 definitions (`MAX_DEFINITIONS`) and 8 texture
+arrays (`MAX_ARRAYS`) draw.
 
 Encodings of the model records:
 
@@ -97,22 +107,22 @@ model over a limit with a diagnostic.
 The entity textures go into `texture_2d_array` layers. The model crate already pads entity
 textures to square layers (`crates/mcrs_minecraft_model/src/atlas.rs`). The layer count of one
 array comes from the adapter: `min(2048, max_texture_array_layers)`. WebGL2 guarantees only 256.
-Thus the constant `ARRAY_LAYERS = 2048` of `atlas.rs` becomes a value that the renderer gives
-at startup, and the entity textures split across several arrays when one array is full. A
-`variants` record names its array. The draw groups by array (section 5.4).
+The entity assets take `min(2048, max_texture_array_layers)` at load
+(`entity_assets_build.rs`), and the entity textures split across several arrays when one array
+is full. A `variants` record names its layer. The draw groups by array (section 5.4).
 
 ## 4. Instance slots
 
 Each mob has one slot in a paged arena. A page has 64 slots and a 64-bit validity mask.
-The slot index lives in a component of the mob. Component hooks allocate the slot when the
-model component arrives and free the slot when it goes.
+The slot index lives in the component `EntitySlot` of the mob. The systems `assign_slots` and
+`release_slot` allocate and free it in `SlotArena`.
 
 A slot has a tick record, a cull record and a state record, and can have an input record. The
 CPU writes a record only when one of its fields changes. The tick systems write each record as
 one `#[repr(C)]` `Pod` struct into the CPU mirror of its page. They do not build a record from
 byte slices: a struct store costs 2.1–2.8 ns per mob, and byte packing costs 24–30 ns (budget
-note, section 4.12). On native, the tick systems split the work by page across the compute task
-pool when more than 50,000 mobs move in one tick.
+note, section 4.12). The tick systems run on one thread; a split by page across the compute task
+pool is not built.
 
 ### 4.1 Tick record, 32 B
 
@@ -125,8 +135,8 @@ The CPU writes only the current values, in the tick that changes them.
 | 18 | 2 | body yaw, `u16`, in 1/65536 of a turn |
 | 20 | 2 | head yaw, `u16` |
 | 22 | 2 | pitch, `snorm16` |
-| 24 | 4 | walk position, `f32` |
-| 28 | 4 | walk speed, `f32` |
+| 24 | 4 | walk position, `f32` bits in a `u32` |
+| 28 | 4 | walk speed, `f32` bits in a `u32` |
 
 Each page also has an array of 64 `u32` values: the client tick of the tick record of each slot.
 
@@ -202,7 +212,7 @@ tick.
 | 20 | 4 | flags: baby and dying in the low half, the hidden palette entries 0 to 15 in the high half |
 | 24 | 4 | hurt start, a value of `C`, `f32` |
 | 28 | 4 | death start, a value of `C`, `f32` |
-| 32 | 4 | block light `u8`, sky light `u8`, spare `u16` |
+| 32 | 4 | block light `u8`, sky light `u8`, scale `u16` |
 | 36 | 4 | slot of the section in the section table |
 | 40 | 4 | clock offset `O`, `i32`; the fixed age when the clock is stopped |
 | 44 | 4 | index of the input record, or `u32::MAX` |
@@ -213,15 +223,18 @@ goes into the state record when it changes. A bit of the active layer mask that 
 that the layer draws nothing in this state: for example a pig with no saddle, or a texture
 expression with the value `''`.
 
-### 4.5 Input record, 96 B
+### 4.5 Input record, 160 B
 
 The input record holds the values that the CPU computes and the GPU channels read:
 
-- up to sixteen `f32` values (64 B). Each value is a query of the pose input kind `tick` or
-  `tick_pt` that a `Pure` channel reads, or the result of a `State` channel
-  (`docs/molang.md`, section 10.2);
-- four clip slots, each with a clip id `u16`, a flags word `u16` and a start time `f32`, a value
-  of `C` (32 B).
+- up to 32 `f32` values (128 B, `INPUT_VALUES`). Each value is a query of the pose input kind
+  `tick` or `tick_pt` that a `Pure` channel reads, the weight or time of an animation, or (not
+  built) the result of a `State` channel (`docs/molang.md`, section 10.2);
+- four clip slots (`CLIP_SLOTS`), each with a clip id `u16`, a flags word `u16` and a start time
+  `f32`, a value of `C` (32 B).
+
+`cpu_inputs::input_record` fills the record. The pose program rejects a definition with a
+`State` channel (`PoseProgramError`), so such a definition has no GPU pose yet.
 
 A mob gets an input record only when its client entity definition needs one: it has a `State`
 channel, a `Pure` channel that reads a `tick` or `tick_pt` query, or an animation controller.
@@ -252,8 +265,8 @@ the pixel, the same as for terrain.
 ### 4.7 Upload
 
 The render world receives only the dirty pages and their bytes. It does not extract a component
-of each mob. The upload uses the `Upload` and `Uploads` path of the render crate. The queue predates the rule
-of the section "Crossing a boundary" of `AGENTS.md`; new code moves a buffer in an extract system.
+of each mob. `extract_entities` (`render_world.rs`) takes `ResMut<MainWorld>` and moves the
+pending records of `SlotArena` into the render world.
 
 - The tick records always go through a scatter compute pass, because the pass rotates the
   previous record (section 4.1). The render world writes the dirty tick records and their slot
@@ -265,18 +278,18 @@ The upload volume is bounded by the number of mobs that change in a tick: 200,00
 give 6.4 MB of tick records per tick. On the web tier, the scatter pass reads 64 B and writes
 64 B for each moving mob: 6 MB and 0.24 ms for 47,000 mobs, in the frame of each tick (budget
 note, section 4.10). Idle mobs cost no upload, because the clock needs no write. The state
-records add 48 B for each mob with a changed state. The input records add up to 96 B for each
+records add 48 B for each mob with a changed state. The input records add up to 160 B for each
 visible mob with a changed value in a frame.
 
 ## 5. Passes
 
-The entity passes go into a new set `WorldPass::Entities`, after `WorldPass::OpaqueSecond` and
+The entity passes go into the set `WorldPass::Entities`, after `WorldPass::OpaqueSecond` and
 before `WorldPass::Lighting`. At that point, `draw_gbuffer_second` has rebuilt the depth pyramid
 from the full depth of the current frame. Mobs therefore need no second culling phase. Mobs do
 not write to the pyramid, because they are poor occluders.
 
 ```
-Upload ─► Cull ─► Opaque ─► Occlusion ─► OpaqueSecond ─► Entities ─► Lighting ─► Forward
+Upload ─► Cull ─► Opaque ─► Occlusion ─► OpaqueSecond ─► Entities ─► Lighting ─► Overlay ─► Forward
                                                          │
                      entity cull ─► pose ─► expand ─► entity gbuffer draw
 ```
@@ -284,8 +297,8 @@ Upload ─► Cull ─► Opaque ─► Occlusion ─► OpaqueSecond ─► Ent
 ### 5.1 Entity cull (compute)
 
 One lane per slot. The dispatch strides over the pages with a capped grid, the same as
-`cull.wgsl`. Entity workgroups have at most 128 invocations, the limit of WebGPU compatibility
-mode. A lane reads the cull record and:
+`cull.wesl`. Entity workgroups have 64 invocations, under the limit of 128 of WebGPU
+compatibility mode. A lane reads the cull record and:
 
 1. drops a slot with a clear `valid` flag;
 2. reads the visibility bit of the section of the mob from the frame bitset of `cave_visible`;
@@ -343,8 +356,7 @@ function that `mcrs_molang_wgsl` generates for the definition. A lane:
    clock `C` (section 4.2),
    and reads the input record when the mob has one;
 2. computes the time and motion inputs of the spec;
-3. evaluates the `Curve` and `Pure` channels, and reads the `State` channels from the input
-   record;
+3. evaluates the keyframe and `Pure` channels (a `State` channel is not supported yet);
 4. clamps each sampled channel value to `[−1e6, 1e6]`. WGSL does not guarantee NaN and ∞, so a
    NaN gives a finite value that is not specified, and no non-finite value reaches a vertex;
 5. adds the channels of the active animations in the order of the client entity, and keeps one
@@ -422,11 +434,11 @@ costs 0.11 ms of vertex time in S1, against 0.20 ms for six vertices of a triang
   cutout alpha of the spec.
 - The fragment shader computes the colour of the entity in the order of
   `docs/spec/client-entity-render.md`, CEREN-SURF-006, up to the light (section 5.5).
-- The fragment shader writes `gbuffer(albedo, ao, normal, block, sky)` from `deferred.wgsl`,
-  with that colour as `albedo`, `ao = 1`, the real normal of the face, and the block and sky
-  light of the state record.
-- For a face that the camera sees from the back, the fragment shader flips the normal
-  (`front_facing`), as CEREN-SURF-002, item 3, states. The back faces of a cuboid with a cutout
+- The fragment shader (`shade` in `shading.wgsl`) writes the gbuffer of `deferred.wesl` of the
+  render crate, with that colour as albedo, `ao = 1`, the normal of the face, and the block and
+  sky light of the state record.
+- For a face that the camera sees from the back, the fragment shader flips the normal (a normal
+  that points away from the camera), as CEREN-SURF-002, item 3, states. The back faces of a cuboid with a cutout
   texel and the faces of a zero-thickness plane are such faces.
 - The block and sky light are the levels of the eye. The coloured light tint comes from the light
   volume at the pixel, in the lighting pass (CEREN-SURF-003, item 4, and CEREN-DEV-002).
@@ -452,11 +464,9 @@ overlay goes after the face factor and before the light, as CEREN-SURF-006 requi
 The gbuffer still holds the real normal of the face. A later lighting model (shadows, point
 lights, shader packs) can use it. Such a model then moves the face factor out of the albedo.
 
-An emissive layer (for example eyes) writes `light.x = 1`, the emissive value of the gbuffer. A
-variant of the `deferred.wgsl` helper takes the emissive value; its old form writes `0`.
-
-The first pipeline is opaque cutout. Translucent layers later go into `WorldPass::Forward` and
-reuse the face records.
+Not built: an emissive layer (for example eyes) would write `light.x = 1`, the emissive value of
+the gbuffer; `shade` writes `0` now. The only pipelines are opaque and opaque cutout. Translucent
+layers would go into `WorldPass::Forward` and reuse the face records.
 
 ### 5.6 Impostors
 
@@ -510,18 +520,20 @@ help.
 
 ## 6. Execution paths
 
-The renderer supports each backend that wgpu supports, and uses the strongest features of the
-adapter. At startup it reads the features, the limits and the downlevel capabilities of the
-adapter and selects one path. A test can force a weaker path on a strong adapter, so each path
-runs in CI on native.
+The renderer is meant to support each backend that wgpu supports. Only the Full path exists.
+At startup `EntityRenderPlugin::finish` asks `RenderPath::of` of `mcrs_minecraft_render`
+(`COMPUTE_SHADERS`, `INDIRECT_EXECUTION` and `VERTEX_STORAGE`, and at least 8 storage buffers
+per stage) and `passes_fit` (the bindings of each entity pass fit the limits of the device). When
+either fails, `EntityPasses` is false and the device draws no entity. The Compatibility and
+Minimal rows below are the plan.
 
 | Path | Selected when | Cull | Pose | Bone storage | Draw |
 |---|---|---|---|---|---|
-| Full | `DownlevelFlags::COMPUTE_SHADERS` and `DownlevelFlags::VERTEX_STORAGE`, and `max_storage_buffers_per_shader_stage ≥ 8` | compute (section 5.1) | compute (section 5.2) | `bone_matrices` storage buffer | vertex pulling from face records; `multi_draw_indirect_count` with `Features::MULTI_DRAW_INDIRECT_COUNT`, else one `draw_indirect` per texture array |
-| Compatibility | compute shaders, but no `VERTEX_STORAGE` (WebGPU compatibility mode) | compute | compute | bone texture, `rgba32float`, written as a storage texture | the face records of the expand pass as a vertex buffer with the step mode `Instance`, six vertices per instance; the vertex stage reads the cuboids and the bones with `textureLoad` |
-| Minimal | no `COMPUTE_SHADERS` (WebGL2, GLES 3.0) | CPU: section visibility and frustum, no depth pyramid | CPU batch VM | bone texture, `rgba32float`, uploaded with `write_texture` | instanced draw per model, the same as Compatibility |
+| Full | `DownlevelFlags::COMPUTE_SHADERS` and `DownlevelFlags::VERTEX_STORAGE`, and `max_storage_buffers_per_shader_stage ≥ 8` | compute (section 5.1) | compute (section 5.2) | `bone_matrices` storage buffer | vertex pulling from face records; one `draw_indirect` per texture array for the faces with no cutout texel and one for the others |
+| Compatibility (planned) | compute shaders, but no `VERTEX_STORAGE` (WebGPU compatibility mode) | compute | compute | bone texture, `rgba32float`, written as a storage texture | the face records of the expand pass as a vertex buffer with the step mode `Instance`, six vertices per instance; the vertex stage reads the cuboids and the bones with `textureLoad` |
+| Minimal (planned) | no `COMPUTE_SHADERS` (WebGL2, GLES 3.0) | CPU: section visibility and frustum, no depth pyramid | CPU batch VM | bone texture, `rgba32float`, uploaded with `write_texture` | instanced draw per model, the same as Compatibility |
 
-The three paths share:
+The three paths are to share:
 
 - the static data of section 3 and the slot records of section 4;
 - the compiled channels: the WGSL of `mcrs_molang_wgsl` for the compute paths, and the CPU batch
@@ -532,9 +544,9 @@ The three paths share:
 - the tier selection of section 5.1. On the Minimal path, the CPU selects the tier with the same
   rule.
 
-The vertex shader reads bones and instances through one fetch interface, `fetch_bone(slot,
-bone)` and `fetch_instance(slot)`. A shader def selects its body: a storage buffer read for
-Full, and a `textureLoad` for Compatibility and Minimal. The rest of the shader does not change.
+For the weaker paths, the vertex shader would read bones and instances through one fetch
+interface whose body a shader def selects: a storage buffer read for Full, and a `textureLoad`
+for Compatibility and Minimal. The present shader reads the storage buffers directly.
 
 In the Compatibility path, the expand pass writes the face records to a buffer with the usages
 `STORAGE | VERTEX`. The draw of one texture array finds its part of the face list with the offset
@@ -553,9 +565,9 @@ the layers, the clock and the shading of sections 4 and 5 are the same on all pa
 
 | Path | Full-rig cap | Main cost | Limit that binds |
 |---|---|---|---|
-| Full | 75,000 native, 20,000 web | GPU passes, budget note section 5 | 128 MiB per storage binding: `bone_matrices` at the native cap holds `75,000 · 16 · 48 B = 58 MB` of frog bones |
-| Compatibility | 20,000 | one more texture write per bone; the face records go through the vertex input instead of a storage read | `max_texture_dimension_2d`, 4096 in WebGPU compatibility mode: a bone texture of 4096 × 4096 `rgba32float` texels holds 5.6 M bones at 3 texels per bone, but uses 256 MiB. The texture has the size of the full-rig cap of `docs/entity-render-budget.md`, section 4.2: 1024 × 1024 texels (16 MiB) hold 20,000 frogs |
-| Minimal | 2,000 | CPU pose: the batch VM evaluates every channel of every visible mob in each frame, and the CPU uploads the bones | upload per frame: 2,000 mobs × 10 bones × 48 B = 0.96 MB |
+| Full | 75,000 (`FULL_RIG_CAP`, on every adapter; the web cap of 20,000 is not built) | GPU passes, budget note section 5 | 128 MiB per storage binding: `bone_matrices` at the native cap holds `75,000 · 16 · 48 B = 58 MB` of frog bones |
+| Compatibility (planned) | 20,000 | one more texture write per bone; the face records go through the vertex input instead of a storage read | `max_texture_dimension_2d`, 4096 in WebGPU compatibility mode: a bone texture of 4096 × 4096 `rgba32float` texels holds 5.6 M bones at 3 texels per bone, but uses 256 MiB. The texture has the size of the full-rig cap of `docs/entity-render-budget.md`, section 4.2: 1024 × 1024 texels (16 MiB) hold 20,000 frogs |
+| Minimal (planned) | 2,000 | CPU pose: the batch VM evaluates every channel of every visible mob in each frame, and the CPU uploads the bones | upload per frame: 2,000 mobs × 10 bones × 48 B = 0.96 MB |
 
 Impostors have no cap. The caps are the frog counts at which the draw of each tier reaches its
 share of the frame, rounded down (budget note, sections 3 and 4.2).
@@ -568,8 +580,8 @@ the budget note, section 5. In this path only, a full rig that is far from the c
 | Limit | Value | Consequence |
 |---|---|---|
 | storage buffers per stage | 8 in WebGPU core | each pass binds only the buffers its entry point reads, at most 8 (pose, expand, impostor prepare); the current and the previous tick records share `ticks`, and the impostor views and covers share one buffer |
-| uniform binding size | 64 KiB in WebGPU core | `models`, `bones` and `variants` are uniform arrays: at most 1,024 models, 1,365 bones and 4,096 variants. A larger pack draws no entity and logs a warning |
-| storage binding size | 128 MiB | a larger `bone_matrices` splits by page range |
+| uniform binding size | 64 KiB in WebGPU core | `models`, `bones` and `variants` are uniform arrays: at most 1,024 models, 1,365 bones and 4,096 variants. `tables_fit` computes the check; only a test calls it yet |
+| storage binding size | 128 MiB | a larger `bone_matrices` would split by page range (not built) |
 | texture array layers | 256 in WebGL2 | several entity texture arrays, one draw per array (section 3) |
 | buffer size | 256 MiB | |
 | multi-draw-indirect | the WebGPU backend loops single draws | one draw per pipeline, not per model |
@@ -578,14 +590,15 @@ the budget note, section 5. In this path only, a full rig that is far from the c
 | storage buffers in the vertex stage | none in WebGPU compatibility mode | the Compatibility path |
 | compute shaders | none in WebGL2 | the Minimal path |
 
-## 10. Deferred
+## 7. Deferred
 
-- A lower pose rate for far full rigs, on the Minimal path only.
+- The Compatibility and Minimal paths, and a lower pose rate for far full rigs on the Minimal path.
+- `State` channels on the GPU, emissive layers and translucent layers.
 - The previous pose and motion vectors (section 5.2 keeps room for them).
 - Shadow views and extra views. They would reuse `bone_matrices` and redo only the cull and the expand.
 - Sounds and particles from animation timelines. They run on the CPU.
 
-## 11. Choices that the numbers reject
+## 8. Choices that the numbers reject
 
 These choices look useful but cost more than they save at the sizes of the budget note. A change
 that adds one of them brings new measurements first.

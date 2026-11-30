@@ -63,8 +63,7 @@ and the errors. It does not prescribe an architecture.
 The labels of `registry.md`, section 0.3, apply, with one more:
 
 - `library_source`: taken from the source of Brigadier `1.3.11`. Brigadier is a separate
-  library under the MIT licence, not game code. An implementer can read it too
-  (`docs/clean-room.md`).
+  library under the MIT licence, not game code.
 
 The sources jar of `com.mojang:brigadier:1.3.11` from Maven and the `master` branch of
 `github.com/Mojang/brigadier` at commit `9ba4f13` have identical sources.

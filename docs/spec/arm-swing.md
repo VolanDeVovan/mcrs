@@ -214,7 +214,7 @@ Experiment: `SWG-E6`; `tools/mcrs_minecraft_probe/traces/arm_swing.json`
 When a swing starts at tick `T`, the server must ignore later **triggers** for **actor** in tick `T`
 (`SWG-DEV-002`).
 
-Provenance: `design` (owner decision on `#906`). Kind: `deviation`. Confidence: `high`.
+Provenance: `design`. Kind: `deviation`. Confidence: `high`.
 
 ### SWG-STA-005: cross-tick cooldown window in mcrs
 
@@ -254,7 +254,7 @@ The server must ignore `punch` when any of these conditions holds for **actor** 
 - **actor** is dead;
 - **actor** is in `spectator` mode.
 
-Provenance: `design` (owner decision on `#906`). Kind: `deviation`. Confidence: `high`.
+Provenance: `design`. Kind: `deviation`. Confidence: `high`.
 
 ### SWG-SRC-003: serverbound `minecraft:player_action`
 
@@ -423,7 +423,7 @@ Experiment: `SWG-E2`, `SWG-E3`; `tools/mcrs_minecraft_probe/traces/arm_swing.jso
   follow-up in vanilla (`tick` identity, packet batching, or partial ticking under `tick freeze`)
   remains unresolved (`SWG-U1`).
 - **Reason:** normal clients send one **trigger** per tick; extra **triggers** must not bypass
-  cooldown (owner decision on `#906`).
+  cooldown.
 - **Visible to the client:** no in normal play; yes when a client sends two swing **triggers** in the
   same tick.
 - **Bug reference:** none.
@@ -435,8 +435,7 @@ Experiment: `SWG-E2`, `SWG-E3`; `tools/mcrs_minecraft_probe/traces/arm_swing.jso
 - **Reference:** vanilla emits `swing_animation` on `punch` in `spectator` mode and while
   the dead player's corpse remains tracked. Trace steps: `spectator_sender_punch`,
   `dead_sender_punch_before_removal`.
-- **Reason:** unloaded players, corpses, and `spectator` players must not animate for nearby players
-  (owner decision on `#906`).
+- **Reason:** unloaded players, corpses, and `spectator` players must not animate for nearby players.
 - **Visible to the client:** yes, when a client sends `punch` under one of these conditions:
   - the client is not a **loaded client**;
   - **actor** is dead;

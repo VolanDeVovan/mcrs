@@ -21,7 +21,7 @@ entity. This document refers to the rules of these documents by id.
 - **Stack**, **empty stack**, **count**, **maximum stack size**: as `item-stack.md`, section 0.1,
   defines them.
 - **Dropped stack**: as `inventory-transactions.md`, section 0.1, defines it.
-- **Placement**, **holder**: as `docs/item-design.md` defines them.
+- **Placement**, **holder**: as `docs/items.md` defines them.
 - **Item entity**: an entity of the type `minecraft:item`. It holds one stack that is not empty.
 - **Alike**: two stacks are alike when they have the same item and components (STK-EQ-001).
 - **Owner**: the player that the field `Owner` names. Only the owner can pick up the item entity.
@@ -97,10 +97,10 @@ are f32 values. An integer range `a..b` includes `a` and `b`.
 ## 1. The values of an item entity
 
 **IEN-DAT-001** (`design`, semantic). The stack of an item entity is one stack of
-`docs/item-design.md` with the placement `Dropped`. The stack and the item entity are one entity.
+`docs/items.md` with the placement `Dropped`. The stack and the item entity are one entity.
 A drop changes the placement of the stack, and a pickup that takes all items changes it again or
-merges the stack (`docs/item-design.md`, section 7.1). Reason: a stack is one entity for its life
-in the model of `docs/item-design.md`. This document states the values that the placement
+merges the stack (`docs/items.md`). Reason: a stack is one entity for its life
+in the model of `docs/items.md`. This document states the values that the placement
 `Dropped` adds.
 
 **IEN-DAT-002** (`source_suggested_black_box_confirmed`, semantic, confidence high). An item entity has these values
@@ -631,7 +631,7 @@ None. The motion of an item entity on land and in air keeps the quirks of `entit
 
 ### 11.3 Unresolved
 
-- **Q3**: IEN-DAT-001. The model of `docs/item-design.md` keeps one entity for a stack. Does the
+- **Q3**: IEN-DAT-001. The model of `docs/items.md` keeps one entity for a stack. Does the
   item entity get a new network id when a stack goes from a slot to the world, as in the reference,
   or does the stack keep one id? The id that the client sees must be new for each `add_entity`.
 - **Q4**: IEN-MRG-006. The reference merges one item entity with each partner in one search. With

@@ -74,7 +74,7 @@ The labels of `registry.md`, section 0.3, apply. The kinds are those of `README.
 A rule with the label `design` is a choice of mcrs. A vanilla server does no lag compensation, so a
 comparison with a vanilla server cannot confirm such a rule. A conformance test with a legit client
 tests it, for example the test of RCH-INV-002. Some `design` rules take their idea from a
-third-party open source anticheat, which `docs/clean-room.md` allows as a source for the author.
+third-party open source anticheat.
 Such a rule has the note `third-party` on its provenance line. It is still a design choice of mcrs
 and not game behaviour.
 
@@ -111,9 +111,9 @@ This document does not state:
 - the movement checks and the position that they accept. `movement-checks.md` states them;
 - what an accepted action does. `player-attack.md`, `block-breaking.md` and `block-placing.md`
   state it;
-- the breaking time (issue #474);
+- the breaking time;
 - the stab of an item with the component `piercing_weapon`. The client sends no target for it, and
-  the server selects the targets itself (issue #121);
+  the server selects the targets itself;
 - the other actions with a range test on a vanilla server. These are the pick of a block or an
   entity into the hotbar, and the teleport of a spectator to an entity;
 - the client selection of a target. `client-block-breaking.md`, section 1, states it for blocks.
@@ -517,7 +517,7 @@ attribute `block_interaction_range`. The check uses the largest value that the c
 the knowledge point. The client takes these values from `update_attributes` (CBK-TGT-004 of
 `client-block-breaking.md`).
 
-The edition policy (issue #655) gives the base values. The base values of the Java Edition are 3.0
+The edition policy gives the base values. The base values of the Java Edition are 3.0
 and 4.5 (`attributes.md`). In creative mode, the server adds the two modifiers of ATR-SRC-003 of
 `attributes.md`. The check adds no range for creative mode itself.
 
@@ -1079,7 +1079,7 @@ them these values:
 
 | Parameter | Java Edition | Bedrock Edition |
 |-----------|--------------|-----------------|
-| base values of `R_e` and `R_b` | the primary edition of the edition policy (issue #655) | the same |
+| base values of `R_e` and `R_b` | the primary edition of the edition policy | the same |
 | range of the client | the attributes that the server sends | the own range of the client |
 | tolerance of the range | the tolerances of section 9 | the tolerances of section 9 plus a prediction tolerance of the edge, never for an attack on a player |
 | outline region | the outline shapes of the Java Edition | the outline table of the Bedrock Edition, or the union of both tables |

@@ -128,7 +128,7 @@ Thus the server must cap the visible set.
 # 5. Client behaviour that the design uses
 
 Each line states a behaviour of the vanilla client. Each line is an assumption until a rule in
-`docs/spec/` states it (`clean-room.md`). An implementation must not depend on an assumption
+`docs/spec/` states it. An implementation must not depend on an assumption
 that has no rule.
 
 | ID | Behaviour | Use in this design |

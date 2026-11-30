@@ -42,8 +42,8 @@ and the limits on parallelism.
 
 Let `U` be a unit of work and `S` a stage.
 
-`W(S,U)` — the **write footprint**, the set of positions `S` may write to while
-processing `U`.
+- `W(S,U)` — the **write footprint**, the set of positions `S` may write to
+  while processing `U`.
 - `R(S,U)` — the **read footprint**, the set of positions it may read.
 
 Both footprints must be **bounded and known in advance** — not "usually small",
@@ -603,11 +603,10 @@ a lazy condition holds its own generation and its result:
 
 **M1.** The scheme is **exact**, not approximate: by D4 a condition is a pure
 function of the context, so with the generation unchanged the result cannot have
-changed.
-- **M2.** A cache hit costs one integer comparison. Cheaper than any keyed cache.
-  **M3.** A two-dimensional condition is evaluated once per strip, a
-  three-dimensional one once per block, **regardless of how many rules referred to
-  it**. This is what makes rule trees of hundreds of nodes practical.
+changed. **M2.** A cache hit costs one integer comparison. Cheaper than any
+keyed cache. **M3.** A two-dimensional condition is evaluated once per strip, a
+three-dimensional one once per block, **regardless of how many rules referred to
+it**. This is what makes rule trees of hundreds of nodes practical.
 
 ### Settling a run
 
@@ -821,12 +820,13 @@ the site as a leaf added to the density root, and with no structures to place it
 is worth zero — so a compiler that folds constants deletes the addition and the
 leaf with it, and the graph then has nowhere to attach the contribution at all.
 The reference keeps the leaf as a sampler that reads a per-chunk slot and falls
-back to a constant, which is why one compiled graph serves every chunk. The leaf
-must be a kind of its own rather than a constant, or the fold sees through it;
-the fold is what erases it, not the bound, which is already the whole line. Until
-there are pieces to place, a leaf that only ever fills its fallback is a
-full-volume buffer and a full-volume add bought for nothing, so the site is
-folded away here and the node is owed at the same time as the first structure.
+back to a constant, which is why one compiled graph serves every chunk. Here the
+compiler folds the leaf to a declared constant zero, and the fill adds the
+contribution after evaluating the graph, which is exact because the leaf is an
+operand of the outermost `add` of `final_density`. That shape is the
+precondition, so it is checked when a dimension's router is built: a dimension
+with structures refuses a `final_density` that uses the leaf anywhere else.
+`structures.md` §6 (A4) gives the details.
 
 ---
 
@@ -1187,7 +1187,7 @@ execute on a single sequential executor, light on a second, finalisation on the
 main thread. For scattering that is not a detail: by volume of work it is
 comparable to terrain. The reason is understandable — the write footprint leaves
 the unit, and sequencing is the simplest way to satisfy C3. But not the only way:
-the colouring of `scattering.md` §3 satisfies the same condition and is parallel.
+the delta form of `scattering.md` §3 satisfies the same condition and is parallel.
 
 Hence: **the main factor comes not from code quality but from the definition
 admitting parallelism that the reference implementation does not use.**
@@ -1250,23 +1250,23 @@ stage.** By G1 it is a pure function, and making it a stage buys the widest
 dependency in the pipeline for nothing. **Store a fixed array of sections per
 column.** That cancels V2 and the whole saving on empty volume. **Use an index key
 without a generation** for data whose keys outlive the entity (X5).
-- **Make a marker out of state that changes every tick** (X10). **Change the RNG,
-  the hash or the sort order for speed.** That is a different world, not a faster
-  computation of the same one (§15). **Take noise coordinates in single
-  precision.** Far from the origin the step is comparable to a block. **Vectorise
-  across noise octaves in the strict profile.** It reassociates a sequential
-  accumulator. **Build a hierarchical terrain representation with refinement.**
-  Density is not band-limited: thin tunnels are single-octave and block-scale, so
-  a coarse pass gives no conservative estimate of the fine one. The error would
-  not be a shell around boundaries but structurally different caves. **Replace the
-  generation unit with lazy per-block generation.** Collision, pathfinding, light
-  and fluid ticks all need the full volume. Same work, worse locality. **Count on
-  deduplicating identical units.** To discover that two units match you must
-  generate both. **Optimise storage before generation is fast.** That raises a
-  ceiling, it does not produce a win. **Move generation to the GPU.** The stages
-  that dominate after optimisation — scattering and structure materialisation —
-  are branchy pointer-chasing code with a sequential draw. Field stages would map
-  to a GPU, but those are precisely the ones that stop being the bottleneck.
+**Make a marker out of state that changes every tick** (X10). **Change the RNG,
+the hash or the sort order for speed.** That is a different world, not a faster
+computation of the same one (§15). **Take noise coordinates in single
+precision.** Far from the origin the step is comparable to a block. **Vectorise
+across noise octaves in the strict profile.** It reassociates a sequential
+accumulator. **Build a hierarchical terrain representation with refinement.**
+Density is not band-limited: thin tunnels are single-octave and block-scale, so
+a coarse pass gives no conservative estimate of the fine one. The error would
+not be a shell around boundaries but structurally different caves. **Replace the
+generation unit with lazy per-block generation.** Collision, pathfinding, light
+and fluid ticks all need the full volume. Same work, worse locality. **Count on
+deduplicating identical units.** To discover that two units match you must
+generate both. **Optimise storage before generation is fast.** That raises a
+ceiling, it does not produce a win. **Move generation to the GPU.** The stages
+that dominate after optimisation — scattering and structure materialisation —
+are branchy pointer-chasing code with a sequential draw. Field stages would map
+to a GPU, but those are precisely the ones that stop being the bottleneck.
 
 ---
 

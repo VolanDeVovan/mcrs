@@ -1,25 +1,71 @@
 # docs/
 
-Technical documents of mcrs, written for spec authors, implementers and AI agents. They are exact and long.
+Technical documents of mcrs. Read the one for the area you change; `crates.md` maps every
+crate, `spec/` states game behaviour rule by rule.
 
-For people: start at https://mc.rs/docs/ (to read the source of the site, see `docs-site/`).
+## Start here
 
-| File | About | Read if you |
-|---|---|---|
-| `crates.md` | generated map of every crate with its description. Regenerate it with `cargo run -p xtask -- crate-map` | write a helper or a value type |
-| `clean-room.md` | who may read what, and what the repository may contain | send any PR |
-| `spec/` | behavior of the game as rules with IDs. Start with `spec/README.md` | write or implement a specification |
-| `minecraft-bevy-sharding-architecture.md` | principles of the Bevy server: compatibility levels, sharding, ticks, determinism | change the engine design |
-| `physics-architecture.md` | per-tick simulation of entities, block domain, movement checks | touch physics or entity ticking |
-| `cells.md` | cells, the Muxer and the data layer | read it with its status block in hand |
-| `replication.md` | how the Muxer sends entities of a world to clients | work on network scale |
-| `worldgen.md`, `aquifer.md`, `surface.md`, `structures.md`, `scattering.md`, `heightmap.md` | world generation as invariants and fields | change world generation. Do not copy their text |
-| `molang.md` | compiler and runtime of `mcrs_molang` | work on Molang |
-| `molang-corpus.md` | how the tool extracts Molang expressions from the Bedrock packs | work on the Molang corpus tool |
-| `entity-render.md`, `entity-render-budget.md` | GPU entity rendering and its workload model | work on the renderer |
-| `registry-graph.md` | which registries a value refers to | add or move a registry |
-| `damage.md` | design of health, the hit pipeline, death and respawn; mobs as ECS entities (#1067) | touch health, damage, death or the player attack |
-| `item-design.md` | public API and crate map of the item and inventory rework: a stack as one entity, the read and write tools, the steps | touch items, inventories or containers |
-| `command-dimensions.md` | commands across dimensions | touch commands |
-| `bevy-asset-cycles.md` | how cyclic registries reference assets by id and join at freeze | load assets with cycles |
-| `ecs-lint.md` | `mcrs_lint`, the rustc driver that checks the ECS rules: process, model of registrations, facts files, rules | add or change an ECS lint |
+| File | About |
+|---|---|
+| `status.md` | what works and what is missing, per area |
+| `architecture.md` | layers, the tick, how data crosses between worlds, ownership rules |
+| `crates.md` | every crate with its description (`cargo run -p xtask -- crate-map` regenerates it) |
+| `glossary.md` | terms used across the code and the docs |
+| `extension-points.md` | every message and plugin point a server user can replace or cancel |
+
+## Writing code
+
+| File | About |
+|---|---|
+| `ecs.md` | classifying state (truth, derived, materialized, temporal fact) and recurring ECS defects |
+| `bevy.md` | where to look up the Bevy API and the 0.20 traps |
+| `rust-style.md` | style that clippy and `xtask` do not check; where shared helpers live |
+| `ecs-lint.md` | `mcrs_lint`, the rustc driver that checks the ECS rules |
+| `testing.md` | test profiles, tiers, fixtures, parity tests, the xtask checks |
+| `env-vars.md` | environment variables of the server, client, tests, benches and build |
+
+## Engine and server
+
+| File | About |
+|---|---|
+| `minecraft-bevy-sharding-architecture.md` | principles of the server: compatibility levels, sharding, ticks, determinism |
+| `cells.md` | cells, the Muxer and the data layer |
+| `replication.md` | sending entities of a world to clients at scale |
+| `command-dimensions.md` | commands that run across dimensions |
+| `registry-graph.md` | which registries a value refers to |
+
+## Simulation and players
+
+| File | About |
+|---|---|
+| `physics-architecture.md` | per-tick entity simulation, the block domain, movement checks |
+| `damage.md` | health, the hit pipeline, death and respawn |
+| `lag-compensation.md` | lag compensation and reach checks |
+| `pose.md` | pose and eye height |
+| `swing.md` | arm swing replication |
+| `inventory.md` | inventories and containers on the server and the client |
+| `items.md` | the item stack model: stack, template, view and their crates |
+
+## World generation
+
+`worldgen.md` first; the others detail one stage each.
+
+| File | About |
+|---|---|
+| `worldgen.md` | invariants, fields and the pipeline |
+| `aquifer.md` | the fluid level field |
+| `surface.md` | surface material rules and carving |
+| `heightmap.md` | heightmaps and the seam with light |
+| `scattering.md` | the footprint scheduler and the feature pipeline |
+| `structures.md` | structure placement, layout, materialisation and search |
+
+## Rendering and Molang
+
+| File | About |
+|---|---|
+| `terrain-render.md` | terrain buffers, passes, GPU culling and the WebGL2 path |
+| `entity-render.md` | GPU entity rendering |
+| `entity-render-budget.md` | the workload model of the entity renderer |
+| `player-render.md` | player rendering: crates, inputs and seams |
+| `molang.md` | the Molang compiler and runtime |
+| `molang-corpus.md` | extracting Molang expressions from the Bedrock packs |

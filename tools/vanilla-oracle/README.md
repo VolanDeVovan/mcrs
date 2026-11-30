@@ -1,6 +1,6 @@
 # vanilla-oracle
 
-An oracle tool in the sense of `docs/clean-room.md`. It runs parts of the vanilla game in a Gradle
+An oracle tool. It runs parts of the vanilla game in a Gradle
 project and dumps their output as test fixtures. The Rust tests compare their results with these
 fixtures. Code in `crates/` never copies from the oracle sources.
 

@@ -77,7 +77,7 @@ The labels of `registry.md`, section 0.3, apply. The kinds are those of `README.
 A rule with the label `design` is a choice of mcrs. A vanilla server does no lag compensation, so a
 comparison with a vanilla server cannot confirm such a rule. A conformance test with a legit client
 tests it, for example the test of CK-INV-001. Some `design` rules take their idea from a third-party
-open source anticheat, which `docs/clean-room.md` allows as a source for the author. Such a rule has
+open source anticheat. Such a rule has
 the note `third-party` on its provenance line. It is still a design choice of mcrs and not game
 behaviour.
 

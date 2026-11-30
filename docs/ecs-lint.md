@@ -1,7 +1,7 @@
 # ECS lint: architecture
 
-Design note for `mcrs_lint`, a rustc driver that checks the ECS rules of `AGENTS.md` and of
-the `bevy-developer` and `bevy-ecs` skills at compile time. Clippy and `xtask` cannot check
+Design note for `mcrs_lint`, a rustc driver that checks the ECS rules of `AGENTS.md` and
+`docs/ecs.md` at compile time. Clippy and `xtask` cannot check
 these rules: the rules need the types of system parameters and the schedule of each system.
 
 ## 0. Decisions
@@ -46,10 +46,10 @@ cargo check (or build, test, rust-analyzer)
   workspace compile with the normal rustc and keep their cache.
 - `scripts/rustc-wrapper` runs plain rustc when the driver is not built. A checkout without
   `rustc-dev` compiles as before, without the lints.
-- `cargo clippy` sets its own workspace wrapper, so clippy runs without these lints. CI runs
-  `cargo check` and `cargo clippy`.
-- The `push` trigger of `xtask` runs the check `ecs-lint`, so the pre-push hook runs the lints
-  before a push. The `commit` trigger does not run it.
+- `cargo clippy` sets its own workspace wrapper, so clippy runs without these lints. Run
+  `cargo check` for the lints and `cargo clippy` separately.
+- The `push` trigger of `xtask` runs the check `ecs-lint`, so `scripts/hooks/run-checks push` (by hand or as a
+  pre-push hook) runs the lints. The `commit` trigger does not run it.
 - The driver is linked with an rpath to the sysroot of its toolchain. It compares its build
   toolchain with `RUSTUP_TOOLCHAIN`. On a difference, it writes a warning and runs plain rustc,
   so a toolchain update never mixes two compilers.
@@ -203,9 +203,9 @@ resolves each anchor to a `DefId` through the public module tree. Then it compar
 An anchor that does not resolve is an error, so a Bevy upgrade cannot make a rule stop
 without a message.
 
-## 7. CI
+## 7. The `ecs-lint` check
 
-The `lint` job runs the check `ecs-lint` of `xtask`:
+The check `ecs-lint` of `xtask` (`scripts/hooks/run-checks lint` or `push`):
 
 1. It installs the toolchain of `lints/rust-toolchain.toml` and builds the driver.
 2. It runs `cargo check --all-targets` in `lints/fixture`.
@@ -216,7 +216,7 @@ Steps 2 and 3 use `build.warnings = "deny"`, so an unfulfilled expectation also 
 does not use `scripts/rustc-wrapper`: a different wrapper path changes the fingerprint of the
 workspace crates. Thus cargo checks the crates again, also when the build cache has results
 from a compilation without the driver. A new rule comes with its fixes or expectations in the
-same pull request.
+same commit.
 
 ## 8. Use
 

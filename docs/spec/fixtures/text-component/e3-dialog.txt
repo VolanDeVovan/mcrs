@@ -1,5 +1,5 @@
 # Experiment E3 of docs/spec/text-component.md, section 8.7: the text of a dialog and of an item name.
-# Source: two screenshots of the window of the vanilla client, e3-dialog.png and e3-hotbar.png.
+# Source: two screenshots of the window of the vanilla client (not kept in the repository).
 # The player is the offline test player Recorder. The vanilla client of the project version joined the vanilla server
 # on 127.0.0.1. The server ran in offline mode. The console of the server gave each command.
 # A dialog and an item name reach the client as text that the server did not resolve.

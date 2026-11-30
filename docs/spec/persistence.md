@@ -161,8 +161,8 @@ file or the new file, never a partial file.
 An unknown field in `level.dat`, in a saved data file, in a column record or in a player file is a
 loud error. The server reports the file and the field name, and it does not load that file. The
 server keeps no raw bag of unknown fields, and it does not write an unknown field back. This is
-decision #388. Two exceptions exist: the compounds of block entities (SAVE-CHUNK-001) and the
-entity save compounds in a player file (SAVE-PLAYER-001). Issue #738 removes both. The known field
+a design decision. Two exceptions exist: the compounds of block entities (SAVE-CHUNK-001) and the
+entity save compounds in a player file (SAVE-PLAYER-001). Typed layouts are to remove both. The known field
 set of each file is in SAVE-LEVEL-001, SAVE-DATA-001, SAVE-CHUNK-001 and SAVE-PLAYER-001.
 
 A file that exists and does not read back is not replaced with defaults. In the list `attributes` of
@@ -269,7 +269,7 @@ Provenance: `design` for the typed error of step 2 and for the screen of step 9.
 hand-over of steps 1 and 10: no other process can take a new world between the create and the
 start. `source_suggested` for the claim that the vanilla client does the same: it takes the lock
 when it makes the folder and gives the same lock to its local server (SAVE-NEW-001, step 1). No
-tool can drive the create of the vanilla client yet, so no experiment confirms it (issue #973).
+tool can drive the create of the vanilla client yet, so no experiment confirms it.
 `source_suggested` for the content of step 1 and for the lock of the game that step 3 must meet.
 `design` for the kind of lock of mcrs in steps 3 and 4. On macOS, two processes show that a
 `flock` lock and a POSIX record lock conflict in both directions. In one process, a second handle
@@ -613,7 +613,7 @@ column. A column below full has the two `_WG` keys. From the status `minecraft:t
 also have the four other keys. The reader accepts the six keys in every column. For a full column
 the server ignores a `_WG` key, and the writer does not write it. A full column that does not have
 one of the four keys, or has an array of the wrong length, is a load error (SAVE-QUARANTINE-001).
-Provenance of this sentence: `design`, after decision #388; the server does not compute a missing
+Provenance of this sentence: `design`; the server does not compute a missing
 heightmap again. A heightmap is a
 long array of 256 values, with the index `x + z * 16`. The value is the lowest `y` above the highest
 matching block, minus the lowest `y` of the dimension. The bits for each value are
@@ -654,7 +654,7 @@ Block entities: a compound in `block_entities` has the string `id`, the ints `x`
 block coordinates), the optional compound `components`, and the keys of its block entity type. The
 reader keeps the whole compound as written. The reader checks only `id`, `x`, `y` and `z`. This is
 the one exception to the typed layout, and it has this reason. A typed codec for each block entity
-type is a separate body of work. Issue #738 adds typed block entities. Until then the compound of a block entity stays opaque and the writer writes it as it
+type is a separate body of work. Until then the compound of a block entity stays opaque and the writer writes it as it
 read it. The keys of a column other than the contents of these compounds are all typed.
 
 Provenance: `source_suggested` for the layout, `design` for the exception of the block entities.
@@ -949,8 +949,8 @@ error names the key and the id. An inline value that does not read as a processo
 feature in the data pack form is a load error of the column, and the error names the key. The game
 skips such a piece and keeps the other pieces of the start (SAVE-COLUMN-003).
 
-Provenance: `source_suggested` for the use of the saved value. `design` for the load error, by
-decision #388 (SAVE-FILE-002). Kind: semantic. Confidence: high.
+Provenance: `source_suggested` for the use of the saved value. `design` for the load error
+(SAVE-FILE-002). Kind: semantic. Confidence: high.
 
 ## SAVE-COLUMN-004: Write order
 
@@ -1193,7 +1193,7 @@ reader checks only the string `id`, keeps the whole compound as written, and the
 as it read it. This applies to `ShoulderEntityLeft`, `ShoulderEntityRight`, `RootVehicle.Entity`,
 each entry of `ender_pearls` and each entry of `Passengers` inside `RootVehicle.Entity`. An entry
 of `Passengers` is an entity save compound, and it can hold its own `Passengers` at any depth. All
-these entries stay opaque. Issue #738 adds typed entity layouts. Provenance: `design`.
+these entries stay opaque. Provenance: `design`.
 
 The compound `RootVehicle` has the UUID `Attach` and the entity save compound `Entity`. `Entity` is
 the root vehicle. `Attach` is the UUID of the entity that the player rides. It is the root vehicle

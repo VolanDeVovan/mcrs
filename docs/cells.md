@@ -1,25 +1,5 @@
 # Cells, the Muxer and the Data Layer
 
-> **Status.** This is a working note, not an authority. The entity design in
-> `physics-architecture.md`
-> supersedes these parts:
->
-> - Section 3, "Static division": a cell is a unit of placement across processes. Inside a process,
->   a world is one cell by default, and tiles are the work units of the entity domain. More cells
->   in one process are a stopgap while the block kernel steps one shard per world.
-> - Section 3, "Ownership of players and entities": groups of coupled entities are not needed.
->   With the push from the start of the tick (PHY-CMP-012, PHY-INV-015), each entity ticks alone.
->   Hysteresis stays, for a layout of many cells.
-> - Section 4, row "Entity motion": the rule stays for a layout of many cells. The bodies near a
->   boundary also carry the push fields of PHY-RCH-006, and the halo holds a copy of the position
->   table of every entity. A write to an entity of another cell applies in the apply step, of the
->   next tick at most (PHY-CMP-015). A block-domain write applies in block-domain order
->   (PHY-BLK-001). A claim joins the arbitration of the next tick.
-> - Section 3, "A player belongs to the cell ...": the order key of entities is the UUID of
->   PHY-CMP-013, not the id from the coordinator's ranges.
->
-> The rest stays valid.
-
 This document describes how the engine divides a world between owners, and how a player sees and
 simulates that world. It extends `minecraft-bevy-sharding-architecture.md`: shards and kernels
 stay as that document defines them. This document adds where shards run.
@@ -50,7 +30,8 @@ Cell
     A cell ticks its box and runs the shards of the domains inside it.
 
 Cell tree
-    An octree over the chunk keys of one world. Its leaves are the cells.
+    The division of the chunk keys of one world between its cells. Today a static
+    `BoxPartition` (section 3); an octree with split and merge is planned.
 
 Hot space
     Space that ticks. A ticket makes space hot.
@@ -80,7 +61,8 @@ Data layer
     The versioned chunks of cold space, and their store on disk.
 
 Coordinator
-    The owner of global state and of the cell tree.
+    The owner of global state and of the cell tree: `CoordinatorPlugin` of
+    `mcrs_minecraft_engine_host` in the main app.
 ```
 
 A cell is a unit of placement. A shard is a unit of causality. A cell holds many shards. This
@@ -108,7 +90,7 @@ Every arrow is a link. No part reads or writes the state of another part.
 
 # 3. The cell tree
 
-The tree is an octree over chunk keys. Each axis has a minimum leaf size. A leaf never gets
+The target tree is an octree over chunk keys. Each axis has a minimum leaf size. A leaf never gets
 smaller than that size on that axis.
 
 A world with a bounded height is a configuration, not another design. In Minecraft the
@@ -125,9 +107,9 @@ chunk to the data layer and lets it go. This is the load and unload of chunks.
 Tickets make space hot, not players. A stasis chamber with an ender pearl keeps its area
 ticking with no player near, as in vanilla.
 
-## Split and merge
+## Split and merge (plan)
 
-The Coordinator splits a cell when its tick costs too much, and merges cells when they cost
+Not implemented. The Coordinator will split a cell when its tick costs too much, and merges cells when they cost
 little. The cost counts the tick time, the active chunks and the entities. It also counts the
 coupling across the boundary, so that a split does not cut a redstone mechanism (sharding
 document, section 14).
@@ -139,14 +121,23 @@ the session of a player and the global ID of an entity.
 ## Static division
 
 Before split and merge, the tree is static. A world has a fixed number of cells, one by
-default. A world of more cells divides its chunks into boxes of the minimum leaf size. In
-Minecraft a box is a region: 32 x 32 columns, and the whole height of the world.
+default (`WorldCells::cells`). A world of more cells divides its chunks into boxes of the minimum
+leaf size (`mcrs_engine_cell::BoxPartition`). In Minecraft a box is a region: 32 x 32 columns, and
+the whole height of the world (`region_partition` in `mcrs_minecraft_engine_world`).
 
-The target division gives each cell one contiguous area of boxes. A k-d split on X and Z cuts
+Today `BoxPartition` lays the cells out as a grid that repeats: the owner of a box is its box
+coordinate modulo the grid extent on each axis. This is the interleaved layout below, the one
+with the most boundaries.
+
+The target division (plan) gives each cell one contiguous area of boxes. A k-d split on X and Z cuts
 the hot boxes into as many areas as there are cells. Each cut balances the cost that split and
 merge count: the tick time, the active chunks, the entities and the coupling across the cut.
 Split and merge then move a cut, or cut an area again, along lines of low coupling. Before a
 cost is measured, each cut halves the count of hot boxes.
+
+Inside a process, a world is one cell by default, and tiles are the work units of the entity
+domain (`physics-architecture.md`). More cells in one process are a stopgap while the block
+kernel steps one shard per world; a cell is a unit of placement across processes.
 
 Cells do not exist to make the tick parallel. Inside a cell, each domain steps its shards with
 `par_iter` on the compute pool (sharding document, section 13), so one cell already uses every
@@ -166,11 +157,12 @@ lights exactly as in a world of one cell, and every neighbour that its light rea
 
 A player belongs to the cell that owns the column it stands in. When a player stands in a
 column of another cell at the end of a tick, it moves to that cell. Its session, its wire id,
-its view and its replication state go with it.
+its view and its replication state go with it. The order key of entities is the UUID
+(PHY-CMP-013), not the id from the coordinator's ranges.
 
-## Ownership of players and entities
+## Ownership of players and entities (plan)
 
-The target rule adds hysteresis. A player or an entity moves to another cell only when it stands
+The target rule adds hysteresis, for a layout of many cells. A player or an entity moves to another cell only when it stands
 at least `N` blocks inside a column of that cell, measured on X or Z from the boundary of the old
 owner. The default `N` is 8 blocks. An entity that walks along a boundary thus does not move
 between cells in every tick.
@@ -182,24 +174,9 @@ past the boundary reads at most `N + w/2 + 1 + |d|` blocks past it, where `w` is
 halo for `|d|` up to 21 blocks in a tick. Only an impulse, a command or a teleport moves an entity
 that fast.
 
-The target rule also groups entities. Two entities are coupled when their read zones overlap
-through an entity that another entity can collide with or push (PHY-SHP-009, PHY-ORD-012). A group
-is a set of entities that coupling joins, across a boundary. All entities of a group belong to one
-cell: the cell of the member with the lowest global entity id. Each cell decides the groups at the
-sync point, from the state at the start of the tick: its own entities and the bodies near the
-boundary that its neighbours sent (section 4). Both cells of a boundary see the same state, so
-they decide the same groups. A member that another cell owns moves at the end of the tick, so a
-group has one owner from the tick after it forms.
-
-Groups and hysteresis use one rule. A group overrides the position of its members. When a group
-ends, each member stays with the cell of the group until hysteresis moves it. A group forms only
-when the read zones of all its members fit in the halo of the cell of the group. Otherwise each
-member stays with its own cell.
-
-The physics of one tick does not need groups. It reads blocks and collider boxes from the start of
-the tick (PHY-CMP-008, PHY-CMP-009), so each entity ticks alone (PHY-INV-014). Groups are for the
-interactions that write another entity, such as the push between entities, which no specification
-states yet.
+Groups of coupled entities are not needed. The physics of one tick reads blocks and collider
+boxes from the start of the tick (PHY-CMP-008, PHY-CMP-009), and with the push from the start of
+the tick (PHY-CMP-012, PHY-INV-015) each entity ticks alone (PHY-INV-014).
 
 ---
 
@@ -260,7 +237,7 @@ that sent it.
 | Block write into a column of another cell | a message to the owner, which applies it with all its flags | one tick, and one more for the halo of the writer |
 | Light at the edge | each cell lights its columns from its halo | the delay of the halo change |
 | Collision, box queries | read the halo. The movement of the server takes the position of the client and does no collision yet | none |
-| Entity motion | the physics of an entity reads the blocks of its read zone, its own columns and the halo, as they are at the start of the tick: after the halo changes of the sync point, before the input of the players and the writes of the tick (PHY-CMP-009). It reads the boxes of the colliders at the start of the tick (PHY-CMP-008): its own entities, and the bodies near the boundary that each neighbour sent at the end of the last tick. A block action that the tick starts in a column of another cell is a message to the owner, as a block write. An entity crosses with hysteresis, and a group of coupled entities has one owner (section 3) | none for blocks and colliders, so the physics of an entity is the same in each division (PHY-INV-014) while its read zone stays in the halo; one tick for a block action in a column of another cell, as a block write |
+| Entity motion | the physics of an entity reads the blocks of its read zone, its own columns and the halo, as they are at the start of the tick: after the halo changes of the sync point, before the input of the players and the writes of the tick (PHY-CMP-009). It reads the boxes of the colliders at the start of the tick (PHY-CMP-008): its own entities, and the bodies near the boundary that each neighbour sent at the end of the last tick, with the push fields of PHY-RCH-006. The halo holds a copy of the position table of every entity. A write to an entity of another cell applies in the apply step, of the next tick at most (PHY-CMP-015). A block-domain write applies in block-domain order (PHY-BLK-001). A claim joins the arbitration of the next tick. A block action in a column of another cell is a message to the owner, as a block write | none for blocks and colliders, so the physics of an entity is the same in each division (PHY-INV-014) while its read zone stays in the halo; one tick for a block action in a column of another cell, as a block write |
 | View: column versions and changes | the coordinator sends each column request to the owner of the column. The owner publishes the version and the changes. Each cell sends each change of the view of its players to the other cells, and the stages of cold space of a cell serve the views of all players of the world | none for the version; one tick for the views of another cell |
 | Entity tiles | each cell publishes the tiles of its players. The coordinator merges the deltas of the cells of a world into one delta for each tile | none |
 | Commands and selectors | a command runs in the cell of its player. A stage that reads the blocks of the source dimension runs in the cell that owns the column of the source. A source in a column of another cell, or of another dimension, goes in a handoff. The coordinator splits each handoff by the owner of the column of each source. The players of the other cells of the world are players of the same dimension, and an effect on one of them is an order to its cell | one tick for an order and for a handoff |
@@ -355,15 +332,16 @@ entities. A cell publishes its entities within their tracking range.
 
 The data layer holds the versioned chunks of cold space. It reads and writes the store on disk.
 
-Simplest now: an in-memory cache in the process of the Muxer, over the disk store.
+Simplest now: an in-memory cache over the disk store, on a link that the coordinator holds.
 
 Later: a service of its own, scaled apart from the Muxer.
 
 The Muxer, the cells and the stages reach the data layer only through a link, by chunk key and
 version. The move to a service changes only the placement of that link.
 
-`mcrs_engine_store` is the data layer. A `StoreStage` holds a `ChunkCache` over a `DiskStore`
-that the game supplies. It takes three inputs:
+`mcrs_engine_store` is the data layer. A `StoreStage` holds an in-memory cache of
+`VersionedChunk`s by key over a `DiskStore` that the game supplies. It takes three inputs
+(`StoreInput`):
 
 - `Put`: keep this version of the key. The cache keeps a later version that it already holds.
 - `Get`: answer with the last version of the key, or with `Missing`.
@@ -510,13 +488,17 @@ Minecraft supplies what the engine leaves open:
 The engine crates use the prefix `mcrs_engine_`, without `minecraft`:
 
 ```text
-mcrs_engine_link     links, placements, the stable order of results
-mcrs_engine_cell     the cell tree, tickets, the tick and its sync point, the halo, split and merge
-mcrs_engine_muxer    sessions, view and simulation interests, version streams, encode once
-mcrs_engine_store    versioned chunks, the cache and the disk store trait
+mcrs_engine_link     links, placements (Inline, Thread), stages, tasks
+mcrs_engine_cell     worlds that tick in lockstep (Cells, CellWorld, SubAppWorld), BoxPartition
+mcrs_engine_muxer    tiles and tile streams for entities, version streams for chunks, encode once
+mcrs_engine_store    versioned chunks, the cache, the disk store trait, SharedStore
 ```
 
-Each crate works without Bevy. A Bevy driver is a feature, as for the kernels.
+Each crate works without Bevy ECS; `mcrs_engine_cell` has an optional `bevy` feature.
+
+Tickets, the halo, the sync point and the cell mail are Minecraft code today, in
+`mcrs_minecraft_engine_world` and `mcrs_minecraft_engine_host` (`dim_cells.rs`,
+`cell_mail.rs`, `entity_id_ranges.rs`); the Muxer stage is in `mcrs_minecraft_engine_edge`.
 
 ---
 

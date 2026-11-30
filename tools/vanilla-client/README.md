@@ -1,9 +1,7 @@
 # vanilla-client
 
 Starts the vanilla client of the corpus version without a human, for the recorder of
-`tools/mcrs_minecraft_client_recorder`. This is an oracle tool in the sense of
-`docs/clean-room.md`: its agent knows names of the client, so code of `crates/` never copies from
-it. It changes nothing that the client computes: no physics, no movement and no packet.
+`tools/mcrs_minecraft_client_recorder`. This is an oracle tool: code of `crates/` takes its results as data, never its code. It changes nothing that the client computes: no physics, no movement and no packet.
 
 ```sh
 MINECRAFT_EULA=true tools/vanilla-client/run.sh SERVER INPUT_FILE [MAX_FPS]

@@ -96,8 +96,7 @@ the indices `0..35` (INV-SAV-001).
 **INV-SLT-002** (`design`, semantic). A player has four holders: the player inventory, the cursor,
 the craft grid and the craft result. The craft grid has the slots `0..3`, in rows from the top
 left. The craft result has the slot 0. The slot limit of each of these six slots is 99. An action
-that states "each slot of the player" applies to each slot of the four holders. Reason: issue 521
-decides that the cursor stack is a slot of the player.
+that states "each slot of the player" applies to each slot of the four holders. Reason: the cursor stack is a slot of the player.
 
 **INV-SLT-003** (`source_suggested`, semantic). The place filter of an armour slot permits a stack
 when each of these conditions is true:
@@ -150,8 +149,8 @@ These statements also apply:
   effect to another enchantment, or remove it.
 
 **INV-SLT-005** (`design`, semantic). The off-hand slot has no take filter and no place filter.
-It accepts each stack in each edition, and no configuration changes this. Reason: decision of the
-owner in issue 521. A later version of Bedrock Edition gives the player a full second hand, so the
+It accepts each stack in each edition, and no configuration changes this. Reason: a design decision.
+A later version of Bedrock Edition gives the player a full second hand, so the
 off hand accepts each item and mcrs needs no switch.
 
 **INV-SLT-006** (`source_suggested_black_box_confirmed`, semantic). The place filter of the slot of
@@ -391,7 +390,7 @@ result and sends one `set_creative_mode_slot` packet for each slot that changed.
 to a request. It puts a given stack, or the empty stack, in the slot `X`. It reads no filter and
 no slot limit. The stack that `X` held does not go to another slot. ITX-ATM-005 does not apply
 to a request that has a `set`. A `set` applies when `X` exists; in the other case the rejection is
-`no_such_slot`. Reason: issue 660 lists the creative set as an operation, and the clicks of
+`no_such_slot`. Reason: the creative set is an operation, and the clicks of
 INV-CRE-005 make items. This rule answers question Q1 of `inventory-transactions.md`.
 
 **INV-CRE-002** (`source_suggested_black_box_confirmed`, wire). The serverbound
@@ -468,7 +467,7 @@ the sent stack. ITX-JAV-004 states the same comparison after a click.
 entry of the open menu or of the cursor reaches the client by the comparison of INV-SYN-003. This
 does not depend on the cause of the change: a request, a pickup, a command, the use of an item or
 another plugin. Reason: one path gives the
-same result for each writer of a slot, and issue 409 decides it for a refused click.
+same result for each writer of a slot, also for a refused click.
 
 **INV-SYN-005** (`source_suggested`, wire). A `container_set_content` packet has the container id,
 the state id, the stack of each entry of the menu and the cursor stack. The entries are in the
@@ -547,7 +546,7 @@ player enters the new dimension. When the open menu is not the inventory menu, t
 At a cell crossing, the server does not do these steps, and the open menu stays open. The cursor
 stack and the stacks of the craft grid move with the player to the new cell.
 
-Reason: issue 521 decides that a dimension change closes the menus as a leave does. Thus the
+Reason: a dimension change closes the menus as a leave does. Thus the
 stacks stay with the player. A cell crossing changes nothing, because the player does not see it.
 See deviations D4 and D6.
 
@@ -678,5 +677,5 @@ selected slot that the file holds. The server sends them as INV-SEL-003 and INV-
 - **U4**: INV-MNU-004, rows 3 and 4. A quick move of a helmet with `allowed_entities` of
   `minecraft:zombie` from `M[9]` moves no item, also when `M[36]` holds the empty stack. A player can expect the
   helmet to go to the hotbar by row 5. Is this result a quirk that mcrs keeps, or a deviation? Until
-  the owner decides, the rule
+  this is resolved, the rule
   states the vanilla result.

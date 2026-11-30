@@ -244,7 +244,7 @@ Provenance: `black_box_confirmed` (`tools/mcrs_minecraft_probe/traces/command_sw
 - **Reference:** when two `/swing` calls hit one **actor** inside one tick, vanilla emits two
   `swing_animation` packets and returns `1` for each call (`setup_same_tick_execute`,
   `swing_same_tick_execute` in `tools/mcrs_minecraft_probe/traces/command_swing.json`).
-- **Reason:** an owner choice on `#906` (`SWG-DEV-002`) keeps one uniform tick limit across all swing
+- **Reason:** a design choice (`SWG-DEV-002`) keeps one uniform tick limit across all swing
   sources. Two swings on one tick produce no extra client animation effect.
 - **Visible to the client:** yes, because **recipients** receive one `swing_animation` packet instead
   of two on same-tick repeats. Multi-tick behaviour and feedback stay identical.

@@ -31,7 +31,7 @@ Input encounter order is not a UUID preference.
 Exact encounter ties after reload remain U6 of the main file.
 
 Each sensor below defines its query set, filters, selection and cadence. BRAIN-DES-001
-requires the facilities of #98 and #99 without a requirement on their index layout.
+requires the entity and spatial-query facilities without a requirement on their index layout.
 Except for the bed candidate limit, the common queries must not impose a result-count cap.
 All common sensors below have period 20 brain updates.
 

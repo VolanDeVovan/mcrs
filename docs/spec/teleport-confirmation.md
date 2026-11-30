@@ -3,7 +3,7 @@
 This document states how a client confirms a teleport, and what the server does until the client
 confirms it. It states only what a client or a server console can see. It does not prescribe an
 architecture. The rules come from a vanilla server, from the reference implementation, from the
-public documentation of Bedrock Edition, and from the decisions in issue 623.
+public documentation of Bedrock Edition, and from design decisions.
 
 ## 0. Conventions
 
@@ -199,8 +199,8 @@ events, not to the packets of one edition:
 - `MoveReceived`: the client sends a move. It takes the place of each move packet of
   TP-CONFIRM-RES-006.
 
-The edge of each client edition makes these events from its packets. Reason: issue 623 decides that
-one rules kernel serves both editions, and that the edge holds the difference.
+The edge of each client edition makes these events from its packets. Reason: one rules kernel serves
+both editions, and the edge holds the difference.
 
 **TP-CONFIRM-EVT-002** (`design`, semantic). The edge of Java Edition makes `TeleportAccepted` from
 each accept, with its `teleport_id`, position, yaw and pitch. It makes `MoveReceived` from each move
@@ -239,7 +239,7 @@ a Bedrock client that dropped or ignored a `MovePlayer` teleport. The client-loa
 TP-CONFIRM-RES-006 applies to `MoveReceived` from `PlayerAuthInput`: before the client has loaded,
 it does not cause a resend. A Bedrock client has loaded after it sends
 `SetLocalPlayerAsInitialised`, as a Java client after it sends `player_loaded`. The edge sends the resend as `MovePlayer` with the position mode `Teleport`, and puts its id
-in the queue of TP-CONFIRM-EVT-003. Reason: issue 623.
+in the queue of TP-CONFIRM-EVT-003.
 
 **TP-CONFIRM-EVT-005** (`design`, semantic). Before the edge of Bedrock Edition puts the id of a
 resend or a correction in the queue of TP-CONFIRM-EVT-003, it removes all the ids from the queue.
@@ -293,7 +293,7 @@ The first `set_passengers` of step 3 names an entity that the client does not kn
 each `set_passengers` of TP-CONFIRM-RID-002 to TP-CONFIRM-RID-004: the link type `None` (0) for a
 passenger that leaves, and the link type `Riding` (1) or `Passenger` (2) for a passenger that the
 server links again. The player that rides gets the confirmation of TP-CONFIRM-RID-003 as a
-`MovePlayer` teleport with the seat position. Reason: issue 623 asks which entity gets the
+`MovePlayer` teleport with the seat position. This rule states which entity gets the
 confirmation and how passengers link again for Bedrock Edition. The public protocol documentation
 names `SetActorLink` and its link types. It does not state which link type a server sends for which
 seat (U8).
@@ -316,7 +316,7 @@ does not make the test fail.
 
 The `teleport` command of Java Edition never sets the option (`command-teleport.md`). The
 `teleport` command of Bedrock Edition sets it with the argument `checkForBlocks` true. The collision
-shapes are the shapes of the data model of Java Edition. Reason: issue 623. The public
+shapes are the shapes of the data model of Java Edition. The public
 documentation of the Bedrock command states that it teleports the target "only if the target(s)
 would not collide with a block", and that a failed check makes the command fail. It does not state
 whether the test uses the box of the entity or one block (U9).
@@ -336,7 +336,7 @@ the behaviour.
 - **Selected by**: the client edition of the connection.
 - **Visible to the client**: no.
 - **Prediction risk**: low, when a Bedrock client sets the flag one time for each teleport (U7).
-- **Reference**: issue 623; the public protocol documentation of Bedrock Edition.
+- **Reference**: the public protocol documentation of Bedrock Edition.
 
 **E-DIFF-2.**
 
@@ -347,7 +347,7 @@ the behaviour.
 - **Selected by**: the command dialect of the sender.
 - **Visible to the client**: yes. With a collision, the target does not move and the command fails.
 - **Prediction risk**: none. The server decides the teleport.
-- **Reference**: issue 623; the public documentation of the `teleport` command.
+- **Reference**: the public documentation of the `teleport` command.
 
 ## 5. Unresolved
 

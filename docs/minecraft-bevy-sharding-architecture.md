@@ -368,8 +368,8 @@ Preferred hybrid model:
 
 Bevy is the execution/runtime framework for suitable domains, not necessarily the universal storage format for every Minecraft object.
 
-Entities, mobs included, are Bevy ECS entities with components (issue #1067). A measurement at 1M
-entities (#97) compared a tile-segmented store of rows in spatial order with components and a section
+Entities, mobs included, are Bevy ECS entities with components. A measurement at 1M
+entities compared a tile-segmented store of rows in spatial order with components and a section
 cache. Rows take 30.6 ms for each tick. Components take 35.3 ms. The difference does not pay for a second
 storage model, for a tile address on each access, or for a second replication path. The hot
 loop skips quiet tiles through `StirredTiles`, and the body grid gives the spatial lookup.

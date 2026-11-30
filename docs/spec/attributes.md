@@ -385,7 +385,7 @@ are the sources:
 | creative mode | `block_interaction_range`, `entity_interaction_range` | `minecraft:creative_mode_block_range`, `minecraft:creative_mode_entity_range` | transient | ATR-SRC-003 |
 | a status effect | the table of EFX-ATT-002 | `minecraft:effect.<name>` | permanent | EFX-ATT-001 of `status-effects.md` |
 | the frozen ticks | `movement_speed` | `minecraft:powder_snow` | transient | ENV-FRZ-005 of `environment-damage.md` |
-| an item in a slot of its slot group | the component `minecraft:attribute_modifiers` (STK-SHP-016 of `item-stack.md`) | the identifier of the component entry | transient | no specification yet; issues #121 and #214 |
+| an item in a slot of its slot group | the component `minecraft:attribute_modifiers` (STK-SHP-016 of `item-stack.md`) | the identifier of the component entry | transient | no specification yet |
 | a baby mob | `movement_speed` | `minecraft:baby` | transient | the specification of the mob; TRK-E2 shows the modifier |
 | the command `/attribute` | each | the identifier of the command line | permanent | no specification yet |
 
@@ -701,7 +701,7 @@ compound, an `id` that is absent or is not a string is also `source_suggested` u
 
 The row of the unknown key is the rule of the reader of a player file. Provenance: `design`. The
 owner decided on 2026-11-16 that SAVE-FILE-002 of `persistence.md` applies to the list
-`attributes` with no exception (decision #388). Thus one rule applies to an unknown key in each
+`attributes` with no exception. Thus one rule applies to an unknown key in each
 typed part of a player file. An entity save compound in a player file stays opaque (SAVE-FILE-002).
 A player file that a vanilla server wrote has only the keys of
 `persistence.md`, so it loads. The game ignores such a key, and its next save does not hold it

@@ -1,13 +1,10 @@
-# [mc.rs](https://mc.rs)
-
-[Documentation](https://mc.rs/docs/en/start/what-is-mcrs/)
+# mcrs
 
 **Minecraft Java Edition in Rust: a set of crates, a server and a client, built on [Bevy](https://bevyengine.org) ECS.**
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Minecraft 26.4-snapshot-7](https://img.shields.io/badge/minecraft-26.4--snapshot--7-62b47a.svg)](assets/minecraft/version.json)
-[![Bevy 0.19](https://img.shields.io/badge/bevy-0.19-232326.svg)](https://bevyengine.org)
-[![Discord](https://img.shields.io/badge/discord-join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/ged3nMRzwG)
+[![Bevy 0.20](https://img.shields.io/badge/bevy-0.20-232326.svg)](https://bevyengine.org)
 
 mcrs is a server and a client for the latest Minecraft snapshot, and the crates
 both of them are made of. Those crates are meant to be taken on their own: a
@@ -20,12 +17,12 @@ only the layers it needs and pay for nothing above them.
 
 ## Documentation
 
-Four ways in, at [mc.rs/docs](https://mc.rs/docs/en/start/what-is-mcrs/):
+Everything is in [`docs/`](docs/README.md):
 
-- Coming from Paper or another JVM server: [mcrs for plugin developers](https://mc.rs/docs/en/plugins/not-paper/).
-- Want to send a PR: [contributing](https://mc.rs/docs/en/contributing/).
-- Want to take crates: [crates overview](https://mc.rs/docs/en/crates/overview/).
-- Want to know what this is and what works today: [what is mcrs](https://mc.rs/docs/en/start/what-is-mcrs/).
+- What works today: [status](docs/status.md).
+- How the code is organised: [architecture](docs/architecture.md) and [crate map](docs/crates.md).
+- Hooking into the server: [extension points](docs/extension-points.md).
+- Game behaviour, rule by rule: [specifications](docs/spec/README.md).
 
 ## Why mcrs
 
@@ -48,8 +45,7 @@ this repository. mcrs starts with the engine.
   names. Bevy's scheduler runs systems in parallel when their data access does
   not overlap, and a system can split its entities across threads. Nobody
   writes a lock for that. The goal is mcrs code with no `Arc`, no `Mutex` and no
-  trait object on the hot path; this is WIP, see
-  [#566](https://github.com/andreypfau/mcrs/issues/566).
+  trait object on the hot path; this is work in progress.
 - **Parallel by what the work touches.** Java server forks move one job at a
   time off the main thread and sell it as a feature: async pathfinding, async
   entity tracking, parallel world ticking, sometimes as a paid jar. Folia goes
@@ -61,9 +57,8 @@ this repository. mcrs starts with the engine.
   is the same on any number of threads.
 - **Work is proportional to change.** A resting entity and an untouched section
   cost nothing.
-- **Specified before it is built.** Each domain is written from a
-  specification in [`docs/spec/`](docs/spec) under
-  [clean-room rules](docs/clean-room.md).
+- **Vanilla is the reference.** Game behaviour worth pinning down is written in
+  [`docs/spec/`](docs/spec).
   Vanilla is the authority on data and observable behaviour; the shape of the
   code is ours.
 - **Parity is declared and tested.** Every subsystem is `exact` (protocol,
@@ -89,23 +84,15 @@ this repository. mcrs starts with the engine.
 
 ## Layers
 
-See [AGENTS.md](AGENTS.md#layers).
+See [docs/architecture.md](docs/architecture.md#layers).
 
-Every crate is named `mcrs_minecraft_<name>` under [`crates/`](crates).
+Crates live under [`crates/`](crates): `mcrs_minecraft_*` for game-specific ones, `mcrs_*` for
+generic ones. [docs/crates.md](docs/crates.md) maps them all.
 
 ## Status
 
-| Area | State |
-|---|---|
-| World generation (noise, surface, carvers, features, structures) | Matches vanilla in parity tests |
-| Lighting (sky, block and coloured light) | Working |
-| Client rendering (terrain, sky, clouds, light) | Working |
-| Anvil saves | Loading and saving; changed chunks go back to the region files, and a clean shutdown saves the world |
-| Protocol | Status, login, configuration and play; about half the packets typed |
-| Gameplay | Joining, chat, game modes and a plain flight stub; the rest returns from specifications |
-| Online mode, encryption, proxy forwarding | Not yet ([#82](https://github.com/andreypfau/mcrs/issues/82), [#296](https://github.com/andreypfau/mcrs/issues/296)) |
-| Crates usable without Bevy | Layers 1 to 3 with default features off, except `assets` |
-| Library examples (proxy, bot, lobby server, map renderer) | Planned ([#287](https://github.com/andreypfau/mcrs/issues/287)) |
+What works and what is missing, per area, with the tests that show it and the
+open issues: [docs/status.md](docs/status.md).
 
 ## Quick start
 
@@ -135,6 +122,37 @@ Look at block models without a world:
 cargo run --release -p mcrs_minecraft_client --example block_viewer --features pbr
 ```
 
+## Use as a library
+
+The crates are not on crates.io. Take them as a git dependency, with one pinned
+commit for every mcrs crate in your tree:
+
+```toml
+[dependencies]
+mcrs_minecraft_protocol = { git = "https://github.com/VolanDeVovan/mcrs", rev = "<commit>", default-features = false }
+```
+
+- Pin a `rev`, never `branch = "main"`: `main` moves to the next snapshot and
+  the crates change shape with it. The API is not stable.
+- Use a nightly toolchain, ideally the date in
+  [`rust-toolchain.toml`](rust-toolchain.toml); that pin does not follow a git
+  dependency. Stable Rust is not checked.
+- Layers 1 to 3 build without Bevy with default features off (the list is
+  `NO_BEVY_PACKAGES` in [`xtask/src/checks.rs`](xtask/src/checks.rs));
+  `mcrs_minecraft_assets` still needs Bevy. Check what you pulled in with
+  `cargo tree -e normal --prefix none | grep -i -E "bevy|tokio"`.
+
+What blocks publishing to crates.io:
+
+- Crates embed files outside their own folder: `mcrs_minecraft_core` reads
+  `assets/minecraft/version.json` and the `bevy` feature of
+  `mcrs_minecraft_network` embeds `assets/mcrs/server-icon.png`. A git
+  dependency works because Cargo checks out the whole repository.
+- Several public protocol and network APIs return `anyhow` errors instead of
+  typed ones.
+- The programs in [`examples/`](examples) are workspace members with
+  `workspace = true` dependencies, so they build only inside this workspace.
+
 ## Development
 
 ```bash
@@ -143,13 +161,10 @@ cargo nextest run --workspace       # everything, before a commit
 cargo nextest run --profile full    # plus the exhaustive sweeps
 ```
 
+Profiles, test tiers and fixture conventions: [docs/testing.md](docs/testing.md).
+
 Updating to a new snapshot is one command; the procedure is in
 [`tools/mcrs_minecraft_update/README.md`](tools/mcrs_minecraft_update/README.md).
-
-## Community
-
-Questions, ideas and progress reports: [Discord](https://discord.gg/ged3nMRzwG).
-Issues and pull requests are welcome.
 
 ## License
 

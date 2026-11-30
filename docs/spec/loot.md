@@ -215,8 +215,8 @@ problem of REG-ERR-001. The check follows these steps:
    table that a key or a tag of tables names, and also to a nested table in a nested table.
 3. Check each table also against its own type. An inline table has no own type for this check.
 
-The default type is `generic`, which allows each parameter. Reason: the owner decided in issue #72
-that a load with a validation issue is refused. The vanilla data pack has no table that this rule
+The default type is `generic`, which allows each parameter. Reason: a load with a validation issue is
+refused. The vanilla data pack has no table that this rule
 refuses. LOOT-DEV-100 records the difference from the vanilla server.
 
 **LOOT-CTX-014** (`source_suggested`, semantic, confidence medium). A reference chain
@@ -333,7 +333,7 @@ These faults of the load are not loot validation problems, and REG-ERR-001 lists
 - An NBT path that the grammar of LOOT-MOD-047 (`loot-functions.md`) does not accept fails the
   decode of its entry.
 
-Reason: the owner decided in issue #72 that a load with a loot validation issue is refused. The
+Reason: a load with a loot validation issue is refused. The
 vanilla data pack has none of these problems. LOOT-DEV-100 and LOOT-DEV-102 record the differences
 from the vanilla server.
 
@@ -644,8 +644,8 @@ block source. For each other source, the key holds these values:
 This is the keyed mode of LOOT-RND-002. A source with a seed that is not 0 keeps the 48-bit
 generator of LOOT-RND-004. mcrs keeps no sequence stream and saves none, and `random_sequence` has
 no effect on the draws. Thus a result does not depend on the order of the evaluations in a tick, on
-the thread count, or on the earlier evaluations of the same table. Reason: the owner decided in
-issue #367 that loot is at the tier "independent of the scheduler".
+the thread count, or on the earlier evaluations of the same table. Reason: loot is at the tier
+"independent of the scheduler".
 
 A caller that holds the state of a sequence stream (LOOT-RND-005) can give that generator in exact
 mode (LOOT-RND-002). The result is then the result of the vanilla server. LOOT-DEV-101 records the

@@ -1198,7 +1198,7 @@ so the client writes that file. `design` for the order of step 3: the game write
 before the start, and an interrupted create of the game opens later with a random seed
 (`persistence.md`, SAVE-DEV-001). `design` for the hand-over of the lock in step 4
 (`persistence.md`, SAVE-LOCK-002, step 10). The game probably holds the lock in the same way
-(`persistence.md`, SAVE-NEW-001, step 1), but no experiment confirms it (issue #973).
+(`persistence.md`, SAVE-NEW-001, step 1), but no experiment confirms it.
 `source_suggested` for the rest. Kind: semantic.
 Confidence: medium.
 
