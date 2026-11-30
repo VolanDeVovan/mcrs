@@ -6652,21 +6652,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mcrs_minecraft_mcp"
-version = "0.5.8"
-dependencies = [
- "base64 0.22.1",
- "libc",
- "mcrs_minecraft_client_control",
- "mcrs_minecraft_network",
- "md-5",
- "regex",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
 name = "mcrs_minecraft_menu_geometry"
 version = "0.5.8"
 dependencies = [

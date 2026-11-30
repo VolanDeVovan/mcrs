@@ -53,7 +53,7 @@ const NO_STD_PACKAGES: [&str; 22] = [
     "mcrs_voxel",
 ];
 
-const NO_BEVY_PACKAGES: [&str; 147] = [
+const NO_BEVY_PACKAGES: [&str; 146] = [
     "mcrs_command",
     "mcrs_engine_cell",
     "mcrs_engine_link",
@@ -138,7 +138,6 @@ const NO_BEVY_PACKAGES: [&str; 147] = [
     "mcrs_minecraft_loot",
     "mcrs_minecraft_loot_condition",
     "mcrs_minecraft_map_decoration",
-    "mcrs_minecraft_mcp",
     "mcrs_minecraft_menu_geometry",
     "mcrs_minecraft_menu_key",
     "mcrs_minecraft_mesh",
