@@ -178,20 +178,14 @@ mod tests {
     }
 
     #[test]
-    fn the_marked_paths_are_the_ones_gitattributes_and_coderabbit_mark() {
+    fn the_marked_paths_are_the_ones_gitattributes_marks() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let attributes = std::fs::read_to_string(root.join(".gitattributes")).unwrap();
-        let coderabbit = std::fs::read_to_string(root.join(".coderabbit.yaml")).unwrap();
         for glob in MARKED {
             let line = format!("{glob} linguist-generated");
             assert!(
                 attributes.lines().any(|l| l == line),
                 "{glob}: .gitattributes"
-            );
-            let entry = format!("- \"!{glob}\"");
-            assert!(
-                coderabbit.lines().any(|l| l.trim() == entry),
-                "{glob}: .coderabbit.yaml"
             );
         }
     }

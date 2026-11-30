@@ -87,20 +87,20 @@ impl Trigger {
                 "before a commit: no comments outside examples, fixture parity, formatting"
             }
             Trigger::Push => {
-                "before a push: the commit checks and the ECS lints of the workspace; ci runs clippy, the tests and the builds"
+                "before a push: the commit checks and the ECS lints of the workspace"
             }
             Trigger::Lint => {
-                "in CI on every pull request and every push to main: the commit checks over the whole branch, the crate map, the key sources regenerated when an input of the generator changed, then the ECS lints of the workspace"
+                "the commit checks over the whole branch, the crate map, the key sources regenerated when an input of the generator changed, then the ECS lints of the workspace"
             }
-            Trigger::Clippy => "in CI on every pull request and every push to main: clippy",
+            Trigger::Clippy => "clippy over the workspace",
             Trigger::Test => {
-                "in CI on every pull request and every push to main: the tests of the changed crates and their dependents"
+                "the tests of the changed crates and their dependents"
             }
             Trigger::Portability => {
-                "in CI on every pull request and every push to main: the builds without Bevy, for wasm32 and for a target without std"
+                "the builds without Bevy, for wasm32 and for a target without std"
             }
             Trigger::Full => "the whole test suite, exhaustive sweeps included",
-            Trigger::Gpu => "the tests that need a Metal GPU",
+            Trigger::Gpu => "the tests that need a GPU",
         }
     }
 
@@ -158,8 +158,8 @@ pub fn from_args(args: &[String]) -> Result<Trigger, String> {
 pub fn usage() -> String {
     let mut text = String::from("usage: run-checks <trigger>\n");
     for (heading, local) in [
-        ("triggers that run on this machine", true),
-        ("triggers that run in CI or on demand", false),
+        ("triggers for git hooks and quick runs", true),
+        ("heavier triggers that run on demand", false),
     ] {
         text.push_str(&format!("\n{heading}:\n"));
         for trigger in Trigger::ALL.into_iter().filter(|t| t.is_local() == local) {
@@ -215,7 +215,7 @@ mod tests {
     fn usage_lists_the_hook_and_on_demand_triggers_under_this_machine_and_the_rest_apart() {
         let text = usage();
         let (here, elsewhere) = text
-            .split_once("triggers that run in CI or on demand:")
+            .split_once("heavier triggers that run on demand:")
             .expect("both headings");
         let listed = |section: &str, name: &str| {
             section
