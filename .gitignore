@@ -14,3 +14,4 @@ target/memory-profile/
 /ops.json
 lints/target/
 lints/fixture/target/
+/.direnv/
